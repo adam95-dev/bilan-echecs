@@ -24,3 +24,21 @@ export function clearAnalyses() {
   for (const x of store.get('idx', [])) store.del('a:' + x.id);
   store.del('idx');
 }
+
+// Résumé léger de chaque partie analysée (nombre de coups brillants / très bons du joueur),
+// gardé même quand l'analyse complète a été effacée pour faire de la place.
+const SUM_MAX = 5000;
+let sumCache = null;
+export function summaries() {
+  if (!sumCache) sumCache = store.get('sum', {});
+  return sumCache;
+}
+export function saveSummary(id, s) {
+  const all = summaries();
+  delete all[id];
+  all[id] = s;
+  const keys = Object.keys(all);
+  for (const k of keys.slice(0, Math.max(0, keys.length - SUM_MAX))) delete all[k];
+  store.set('sum', all);
+}
+export function clearSummaries() { sumCache = {}; store.del('sum'); }

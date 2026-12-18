@@ -186,17 +186,75 @@ export function material(fen, color) {
   return s;
 }
 
-export function isSacrifice(m) {
+// Sacrifice « statique » : après le coup, une pièce reste en prise (l'adversaire peut la prendre).
+// `prevFen` = position après notre coup précédent : une pièce déjà offerte au coup d'avant ne compte pas deux fois.
+export function isSacrifice(m, prevFen) {
   const before = boardOf(m.before), after = boardOf(m.after);
   const capVal = m.captured ? VAL[m.captured] : 0;
   const hb = hanging(before, m.color), ha = hanging(after, m.color);
-  if (ha.gain - capVal < 2 || ha.gain < hb.gain) return null;
-  // l'adversaire doit pouvoir réellement prendre (clouages)
+  // une pièce offerte contre au mieux 2 pions (ex. Cxb5 cxb5) compte aussi
+  if (ha.gain < 2 || ha.gain - capVal < 1 || ha.gain < hb.gain) return null;
   const target = sqName(ha.sq);
+  if (prevFen && target !== m.to) {
+    const pb = boardOf(prevFen), p = pb[ha.sq];
+    if (p && p.c === m.color && p.t === after[ha.sq].t && see(pb, ha.sq, other(m.color)) >= 2) return null;
+  }
+  // l'adversaire doit pouvoir réellement prendre (clouages)
   const legal = new Chess(m.after).moves({ verbose: true }).some(x => x.to === target && x.captured);
   if (!legal) return null;
   return { sq: target, piece: after[ha.sq].t, gain: ha.gain - capVal };
 }
+
+// Bilan matériel d'une suite (coups UCI joués depuis `fen`), pour le camp `c`.
+// On suit la séquence tant qu'il y a des prises, et on s'arrête après deux coups calmes d'affilée.
+export function lineMaterial(fen, ucis, c) {
+  const ch = new Chess(fen);
+  const start = material(fen, c);
+  const lost = [], won = [];
+  let calm = 1, last = null;
+  for (const u of ucis) {
+    const mv = playUci(ch, u);
+    if (!mv) break;
+    last = mv;
+    if (mv.captured) { (mv.color === c ? won : lost).push({ t: mv.captured, sq: mv.to }); calm = 1; }
+    else if (--calm < 0) { last = null; break; }
+  }
+  // suite coupée en plein échange : on ne peut pas conclure
+  if (last && last.captured && last.color !== c) return null;
+  return { delta: material(ch.fen(), c) - start, lost, won };
+}
+
+// Sacrifice « dynamique » : dans la suite de Stockfish, le joueur cède une pièce de son plein gré
+// (l'autre bon coup de la position, lui, ne perdait pas ce matériel).
+export function pvSacrifice(m, playedPv, altPv) {
+  if (!playedPv?.length) return null;
+  const c = m.color;
+  // la réponse attendue de l'adversaire doit être de prendre une pièce (pas un pion)
+  const ch = new Chess(m.after);
+  const reply = playedPv[1] ? playUci(ch, playedPv[1]) : null;
+  if (!reply?.captured || reply.captured === 'p') return null;
+  const pl = lineMaterial(m.before, playedPv, c);
+  if (!pl || pl.delta > -1) return null;
+  const pieces = pl.lost.filter(x => x.t !== 'p').sort((a, b) => VAL[b.t] - VAL[a.t]);
+  // pièces données moins pièces gagnées (un échange cavalier contre fou n'est pas un sacrifice)
+  const net = pieces.reduce((s, x) => s + VAL[x.t], 0) - pl.won.filter(x => x.t !== 'p').reduce((s, x) => s + VAL[x.t], 0);
+  if (!pieces.length || net < 2) return null;
+  if (altPv?.length) {
+    const al = lineMaterial(m.before, altPv, c);
+    if (al && al.delta < pl.delta + 1) {
+      // l'autre coup perd autant… sauf s'il s'agit lui aussi d'un sacrifice (pièce prise là où elle vient d'aller)
+      const ca = new Chess(m.before);
+      const a1 = playUci(ca, altPv[0]);
+      const a2 = a1 && altPv[1] ? playUci(ca, altPv[1]) : null;
+      const altIsSac = a2?.captured && a2.captured !== 'p' && a2.to === a1.to;
+      if (!altIsSac) return null; // matériel perdu de toute façon
+    }
+  } else if (hanging(boardOf(m.before), c).gain >= 2) return null;
+  return { sq: pieces[0].sq, piece: pieces[0].t, gain: -pl.delta, taken: true };
+}
+
+// version de la classification (change quand les règles changent)
+export const CLASSIF_VERSION = 2;
 
 // ---- Phases de jeu --------------------------------------------------------
 function phaseInfo(fen) {
@@ -254,15 +312,22 @@ export function buildReview(parsed, positions) {
 
     const gap = P.lines.length > 1 ? winFor(lineEv(P.lines[0]), c) - winFor(lineEv(P.lines[1]), c) : 0;
     const hadMate = bestEv.mate != null && (c === 'w' ? bestEv.mate > 0 : bestEv.mate < 0);
+    // « l'autre » bon coup : la 2e ligne si on a joué la 1re, sinon la 1re
+    const alt = P.lines.length > 1 ? (idx === 0 ? P.lines[1] : P.lines[0]) : null;
+    const wAlt = alt ? winFor(lineEv(alt), c) : null;
+    const crushingAnyway = !hadMate && (wAlt != null ? wAlt >= 90 : wB >= 95);
     let sac = null;
-    if ((cls === 'best' || cls === 'excellent') && loss < 1.5 && wA >= 45 && (wB < 97 || gap >= 10 || hadMate) && !m.promotion && !m.san.includes('#')) {
-      sac = isSacrifice(m);
+    if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !crushingAnyway && !m.promotion && !m.san.includes('#')) {
+      const playedPv = idx >= 0 ? P.lines[idx].pv : (A.lines?.[0] ? [m.uci, ...A.lines[0].pv] : null);
+      sac = isSacrifice(m, i >= 2 ? fens[i - 2] : null) || pvSacrifice(m, playedPv, alt?.pv);
       if (sac) cls = 'brilliant';
     }
-    if (cls === 'best' && P.lines.length > 1 && !hadMate && !m.san.includes('#')) {
+    // « Très bon coup » : le seul bon coup (l'autre meilleur coup perd ≥ 10 % de chances de gain).
+    // Les prises simples (reprises, échanges, pièces offertes) n'en sont pas.
+    if (cls === 'best' && P.lines.length > 1 && !m.san.includes('#') && wA >= 45 && !crushingAnyway && !(hadMate && wAlt >= 60)) {
       const recapture = prev && prev.move.captured && prev.move.to === m.to;
-      const freeCapture = m.captured && seeCapture(m) > 0;
-      if (gap >= 15 && !recapture && !freeCapture) cls = 'great';
+      const plainCapture = m.captured && seeCapture(m) >= 0;
+      if (gap >= 10 && !recapture && !plainCapture) cls = 'great';
     }
     if (cls === 'mistake' || cls === 'blunder') {
       const oppErred = prev && prev.loss >= 10;

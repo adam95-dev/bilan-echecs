@@ -67,7 +67,8 @@ export function evalShort(ev) {
 
 // ---- Dates ---------------------------------------------------------------
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-export const monthLabel = (y, m) => `${MOIS[m - 1]} ${y}`;
+const MOIS_LONG = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+export const monthLabel = (y, m) => `${MOIS_LONG[m - 1]} ${y}`;
 export function dateLabel(ms) {
   const d = new Date(ms);
   return `${d.getDate()} ${MOIS[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;

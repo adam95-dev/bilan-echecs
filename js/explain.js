@@ -63,7 +63,8 @@ export function explainMove(r, positions, userColor) {
   if (r.cls === 'forced') paras.push('C’était le seul coup légal.');
   if (r.cls === 'brilliant' && r.sac) {
     const fem = 'rq'.includes(r.sac.piece);
-    paras.push(`Un sacrifice brillant : ${PIECE[r.sac.piece].le} en ${r.sac.sq} est offert${fem ? 'e' : ''}, mais ${fem ? 'la' : 'le'} prendre coûterait cher à l’adversaire.`);
+    if (r.sac.taken) paras.push(`Un sacrifice brillant : ${PIECE[r.sac.piece].le} est sacrifié${fem ? 'e' : ''}, et la suite montre que ça vaut largement le matériel donné.`);
+    else paras.push(`Un sacrifice brillant : ${PIECE[r.sac.piece].le} en ${r.sac.sq} est offert${fem ? 'e' : ''}, mais ${fem ? 'la' : 'le'} prendre coûterait cher à l’adversaire.`);
   }
   if (r.cls === 'great') paras.push('C’était le seul bon coup ! Les autres coups laissaient filer l’avantage.');
   if (d && r.cls !== 'book') paras.push(d);

@@ -93,7 +93,7 @@ button { cursor: pointer; }
 .ava.ini.b { background: #1b1a18; color: #e9e8e6; border: 1px solid #4a4845; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .side-head h2 { font-size: 15px; margin: 0; line-height: 1.15; }
-#monthSel { background: var(--blue); border: 0; border-radius: 6px; color: #fff; font-weight: 700; padding: 7px 8px; min-height: 36px; }
+#monthSel { background: var(--blue); border: 0; border-radius: 6px; color: #fff; font-weight: 700; padding: 7px 8px; min-height: 36px; min-width: 0; max-width: 72%; }
 #monthSel:empty { display: none; }
 .list-msg { color: var(--muted); font-size: 14px; margin: 6px 4px; }
 .games { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
@@ -116,6 +116,23 @@ button { cursor: pointer; }
 .dot.w { background: #fff; }
 .dot.b { background: #111; }
 .g-tag { flex: none; font-size: 11.5px; color: var(--green); font-weight: 700; }
+.g-br { flex: none; display: inline-flex; align-items: center; gap: 2px; color: #26c2a3; font-size: 12.5px; font-weight: 800; }
+.mhead { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 10px 4px 2px; }
+.games li.mhead:first-child { padding-top: 2px; }
+.games .more { width: 100%; margin-top: 4px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; margin-bottom: 2px; flex: none; }
+.fchip { flex: none; display: inline-flex; align-items: center; gap: 5px; background: #3c3a37; color: #ddd; border: 0; border-radius: 16px; padding: 6px 11px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; min-height: 32px; }
+.fchip:hover { background: #4a4845; }
+.fchip .n { color: var(--muted); font-weight: 600; font-size: 12px; }
+.fchip.on { background: var(--green); color: #fff; }
+.fchip.br.on { background: #1d8f7a; }
+.fchip.on .n { color: rgba(255, 255, 255, .85); }
+.scan-bar { flex: none; background: #2f2d2a; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; font-size: 13.5px; }
+.scan-bar p { margin: 0 0 8px; color: #ddd; line-height: 1.4; }
+.scan-bar p.muted { color: var(--muted); margin: 8px 0 0; }
+.scan-bar .btn svg { margin-right: 4px; }
+.scan-txt { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.scan-bar .progress { margin: 8px 0; background: #4a4845; }
 .show-sm { display: none; }
 
 /* ---------- échiquier ---------- */

@@ -36,9 +36,11 @@
   <aside class="side" id="side" aria-label="Parties terminées">
     <div id="profile" class="profile"></div>
     <div class="side-head">
-      <h2>Parties terminées</h2>
-      <select id="monthSel" aria-label="Mois"></select>
+      <h2>Mes parties</h2>
+      <select id="monthSel" aria-label="Période"></select>
     </div>
+    <div id="filters" class="filters" role="toolbar" aria-label="Filtrer les parties" hidden></div>
+    <div id="scanBar" class="scan-bar" hidden></div>
     <p id="listMsg" class="list-msg"></p>
     <ul id="gameList" class="games"></ul>
     <button class="btn dark show-sm" type="button" onclick="document.getElementById('pgnBtn').click()">Coller un PGN</button>

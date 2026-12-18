@@ -5,6 +5,11 @@ Application web (installable sur téléphone) qui récupère tes parties Chess.c
 imprécisions, erreurs, gaffes, coups manqués, précision, Elo estimé, suite gagnante, « Réessayer »
 et « Demander à Claude ».
 
+Liste des parties : par mois ou « Toutes les parties », filtres (Brillants, Victoires, Défaites,
+Nulles), logo !! sur les parties où tu as joué un coup brillant, et recherche des coups brillants
+dans toutes les parties pas encore analysées. La précision affichée est celle de Chess.com quand la
+partie y a été analysée ; sinon c'est une estimation (formule de Lichess), marquée « estimée ».
+
 Tout tourne dans le navigateur : Stockfish (WebAssembly) analyse sur ton appareil, rien n'est envoyé
 à un serveur. Seuls appels réseau : l'API publique de Chess.com (tes parties) et, en option,
 l'analyse cloud de Lichess pour les positions d'ouverture.
