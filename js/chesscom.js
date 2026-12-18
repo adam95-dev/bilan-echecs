@@ -89,6 +89,7 @@ const byDate = (a, b) => b.endTime - a.endTime;
 
 // Parties d'un mois : a = { y, m, url }
 export async function getMonthGames(a, user) {
+  if (typeof a === 'string') { const [y, m] = a.split('/').slice(-2).map(Number); a = { y, m, url: a }; }
   return gamesOf(await monthJson(a), user).sort(byDate);
 }
 

@@ -48,6 +48,10 @@ const ICON = {
 // Liste des parties
 // ---------------------------------------------------------------------------
 const PAGE = 60;
+// (si une ancienne page index.html est encore en cache, on crée les zones qui manquent)
+for (const [id, cls] of [['filters', 'filters'], ['scanBar', 'scan-bar']]) {
+  if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; d.className = cls; d.hidden = true; $('#listMsg').before(d); }
+}
 Object.assign(S, { period: 0, filter: 'all', shown: PAGE, loadToken: 0, scan: null });
 const byDate = (a, b) => b.endTime - a.endTime;
 
