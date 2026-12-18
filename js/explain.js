@@ -66,7 +66,11 @@ export function explainMove(r, positions, userColor) {
     if (r.sac.taken) paras.push(`Un sacrifice brillant : ${PIECE[r.sac.piece].le} est sacrifié${fem ? 'e' : ''}, et la suite montre que ça vaut largement le matériel donné.`);
     else paras.push(`Un sacrifice brillant : ${PIECE[r.sac.piece].le} en ${r.sac.sq} est offert${fem ? 'e' : ''}, mais ${fem ? 'la' : 'le'} prendre coûterait cher à l’adversaire.`);
   }
-  if (r.cls === 'great') paras.push('C’était le seul bon coup ! Les autres coups laissaient filer l’avantage.');
+  if (r.cls === 'great') {
+    if (r.punish && r.wA >= 60) paras.push('C’était le seul bon coup : il punit l’erreur de l’adversaire. Les autres coups laissaient filer l’avantage.');
+    else if (r.wA >= 60) paras.push('C’était le seul bon coup ! Les autres coups laissaient filer l’avantage.');
+    else paras.push('C’était le seul bon coup ! Les autres coups compromettaient nettement la position.');
+  }
   if (d && r.cls !== 'book') paras.push(d);
 
   const evA = A.ev;

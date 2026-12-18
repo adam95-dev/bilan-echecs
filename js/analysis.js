@@ -173,12 +173,6 @@ export function threats(b, color) {
   }
   return best;
 }
-export function seeCapture(m) {
-  // gain d'une capture : valeur prise - ce que l'adversaire reprend
-  if (!m.captured) return 0;
-  const after = boardOf(m.after);
-  return VAL[m.captured] - see(after, sqIndex(m.to), other(m.color));
-}
 export const sqIndex = sq => (+sq[1] - 1) * 8 + (sq.charCodeAt(0) - 97);
 export function material(fen, color) {
   let s = 0;
@@ -253,7 +247,9 @@ export function pvSacrifice(m, playedPv, altPv) {
   return { sq: pieces[0].sq, piece: pieces[0].t, gain: -pl.delta, taken: true };
 }
 
-// version de la classification (change quand les règles changent)
+// Version des règles des coups brillants, comptés dans les résumés de la liste des parties.
+// La changer refait ces résumés, et réanalyse les parties dont les évaluations ne sont plus gardées :
+// inutile pour les autres catégories, recalculées à chaque ouverture d'une partie.
 export const CLASSIF_VERSION = 2;
 
 // ---- Phases de jeu --------------------------------------------------------
@@ -322,12 +318,16 @@ export function buildReview(parsed, positions) {
       sac = isSacrifice(m, i >= 2 ? fens[i - 2] : null) || pvSacrifice(m, playedPv, alt?.pv);
       if (sac) cls = 'brilliant';
     }
-    // « Très bon coup » : le seul bon coup (l'autre meilleur coup perd ≥ 10 % de chances de gain).
-    // Les prises simples (reprises, échanges, pièces offertes) n'en sont pas.
-    if (cls === 'best' && P.lines.length > 1 && !m.san.includes('#') && wA >= 45 && !crushingAnyway && !(hadMate && wAlt >= 60)) {
-      const recapture = prev && prev.move.captured && prev.move.to === m.to;
-      const plainCapture = m.captured && seeCapture(m) >= 0;
-      if (gap >= 10 && !recapture && !plainCapture) cls = 'great';
+    // « Très bon coup » (comme sur Chess.com) : le seul bon coup de la position, tous les autres
+    // l'abîment nettement (le 2e meilleur coup perd ≥ 10 % de chances de gain). Ça compte aussi pour
+    // la prise qui punit une erreur adverse et pour le seul coup qui tient en défense.
+    // N'en sont pas : les simples échanges (reprendre ce qu'on vient de perdre, prendre la pièce que
+    // l'adversaire propose à l'échange sans erreur de sa part), et les coups alors qu'on gagne de toute façon.
+    const punish = !!prev && prev.loss >= 10;
+    if (cls === 'best' && P.lines.length > 1 && wA >= 30 && !crushingAnyway && !(hadMate && wAlt >= 60)) {
+      const trade = m.captured && prev && (
+        (prev.move.captured && VAL[m.captured] <= VAL[prev.move.captured]) || (!punish && prev.move.to === m.to));
+      if (gap >= 10 && !trade) cls = 'great';
     }
     if (cls === 'mistake' || cls === 'blunder') {
       const oppErred = prev && prev.loss >= 10;
@@ -336,7 +336,7 @@ export function buildReview(parsed, positions) {
     const accLoss = ['best', 'brilliant', 'great', 'book', 'forced'].includes(cls) ? 0 : loss;
     const acc = accLoss <= 0 ? 100 : Math.min(100, Math.max(0, 103.1668100711649 * Math.exp(-0.04354415386753951 * accLoss) - 3.166924740191411 + 1));
     const phase = i >= endStart ? 'endgame' : i > midStart ? 'middlegame' : 'opening';
-    list.push({ ply: i, move: m, cls, loss, accLoss, acc, wB, wA, evBefore: bestEv, evAfter: A.ev, best, sac, phase, idx });
+    list.push({ ply: i, move: m, cls, loss, accLoss, acc, wB, wA, evBefore: bestEv, evAfter: A.ev, best, sac, phase, idx, punish });
   }
 
   // précision (méthode Lichess : moyenne pondérée par la volatilité + moyenne harmonique)
