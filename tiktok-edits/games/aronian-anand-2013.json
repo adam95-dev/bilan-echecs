@@ -1,0 +1,59 @@
+{
+ "white": "Levon Aronian",
+ "black": "Viswanathan Anand",
+ "event": "Wijk aan Zee 2013",
+ "result": "0-1",
+ "pgn": "1.d4 d5 2.c4 c6 3.Nf3 Nf6 4.Nc3 e6 5.e3 Nbd7 6.Bd3 dxc4 7.Bxc4 b5 8.Bd3 Bd6 9.O-O O-O 10.Qc2 Bb7 11.a3 Rc8 12.Ng5 c5 13.Nxh7 Ng4 14.f4 cxd4 15.exd4 Bc5 16.Be2 Nde5 17.Bxg4 Bxd4+ 18.Kh1 Nxg4 19.Nxf8 f5 20.Ng6 Qf6 21.h3 Qxg6 22.Qe2 Qh5 23.Qd3 Be3 0-1",
+ "from": "13.Nxh7",
+ "hero_side": "b",
+ "key": {
+  "13...Ng4": {
+   "nag": "great",
+   "hero": 0.5
+  },
+  "16...Nde5": {
+   "nag": "brilliant",
+   "caption": "PIECE SACRIFICE",
+   "hero": 0.9
+  },
+  "17...Bxd4+": {
+   "nag": "great",
+   "hero": 0.5
+  },
+  "19...f5": {
+   "nag": "great",
+   "caption": "THE ATTACK GOES ON",
+   "hero": 0.6
+  },
+  "23...Be3": {
+   "nag": "brilliant",
+   "caption": "THE FINAL BLOW"
+  }
+ },
+ "portrait": null,
+ "portrait_hint": "Photo de Viswanathan Anand (Wikimedia Commons, domaine public si possible)",
+ "texts": {
+  "title": [
+   "ANAND'S IMMORTAL",
+   "VISHY ANAND",
+   "VS ARONIAN · WIJK AAN ZEE 2013"
+  ],
+  "header": [
+   "VISWANATHAN ANAND",
+   "VS ARONIAN · WIJK AAN ZEE 2013"
+  ],
+  "outro": [
+   "0–1",
+   "ARONIAN RESIGNS",
+   "ANAND'S IMMORTAL"
+  ]
+ },
+ "caption": "Anand's Immortal, Wijk aan Zee 2013 🐯♟️ Rook down, pieces hanging everywhere, and still 23...Be3!! ends it. Pure modern magic.",
+ "hashtags": [
+  "chess",
+  "chesstok",
+  "anand",
+  "chesshistory",
+  "brilliantmove"
+ ]
+}

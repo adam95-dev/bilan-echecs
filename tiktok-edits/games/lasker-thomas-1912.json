@@ -1,0 +1,54 @@
+{
+ "white": "Edward Lasker",
+ "black": "George Alan Thomas",
+ "event": "London 1912",
+ "result": "1-0",
+ "pgn": "1.d4 e6 2.Nf3 f5 3.Nc3 Nf6 4.Bg5 Be7 5.Bxf6 Bxf6 6.e4 fxe4 7.Nxe4 b6 8.Ne5 O-O 9.Bd3 Bb7 10.Qh5 Qe7 11.Qxh7+ Kxh7 12.Nxf6+ Kh6 13.Neg4+ Kg5 14.h4+ Kf4 15.g3+ Kf3 16.Be2+ Kg2 17.Rh2+ Kg1 18.Kd2# 1-0",
+ "from": "10.Qh5",
+ "hero_side": "w",
+ "key": {
+  "11.Qxh7+": {
+   "nag": "brilliant",
+   "caption": "QUEEN SACRIFICE"
+  },
+  "13.Neg4+": {
+   "nag": "great",
+   "caption": "THE KING HUNT",
+   "hero": 0.6
+  },
+  "16.Be2+": {
+   "nag": "great",
+   "hero": 0.5
+  },
+  "18.Kd2#": {
+   "nag": "brilliant",
+   "caption": "MATE BY THE KING"
+  }
+ },
+ "portrait": null,
+ "portrait_hint": "Photo de Edward Lasker (Wikimedia Commons, domaine public si possible)",
+ "texts": {
+  "title": [
+   "THE KING HUNT OF",
+   "EDWARD LASKER",
+   "VS THOMAS · LONDON 1912"
+  ],
+  "header": [
+   "EDWARD LASKER",
+   "VS THOMAS · LONDON 1912"
+  ],
+  "outro": [
+   "1–0",
+   "THE KING WALKED TO G1",
+   "THE GREATEST KING HUNT"
+  ]
+ },
+ "caption": "11.Qxh7+!! Lasker gives his queen and drags the black king from g8 all the way to g1 👑➡️ then mates with his own king. London 1912.",
+ "hashtags": [
+  "chess",
+  "chesstok",
+  "kinghunt",
+  "chesshistory",
+  "checkmate"
+ ]
+}

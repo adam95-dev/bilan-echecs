@@ -1,0 +1,15 @@
+# Ordre de publication (une partie par jour). Les parties déjà dans history.json sont sautées.
+# Quand la liste est épuisée, la session du jour écrit une nouvelle fiche (voir QUOTIDIEN.md).
+morphy-opera-1858
+byrne-fischer-1956
+kasparov-topalov-1999
+levitsky-marshall-1912
+anderssen-kieseritzky-1851
+lasker-thomas-1912
+aronian-anand-2013
+steinitz-bardeleben-1895
+reti-tartakower-1910
+anderssen-dufresne-1852
+botvinnik-capablanca-1938
+short-timman-1991
+paulsen-morphy-1857

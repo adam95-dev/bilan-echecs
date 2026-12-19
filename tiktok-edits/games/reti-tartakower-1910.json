@@ -1,0 +1,55 @@
+{
+ "white": "Richard Réti",
+ "black": "Savielly Tartakower",
+ "event": "Vienna 1910",
+ "result": "1-0",
+ "pgn": "1.e4 c6 2.d4 d5 3.Nc3 dxe4 4.Nxe4 Nf6 5.Qd3 e5 6.dxe5 Qa5+ 7.Bd2 Qxe5 8.O-O-O Nxe4 9.Qd8+ Kxd8 10.Bg5+ Kc7 11.Bd8# 1-0",
+ "from": "5.Qd3",
+ "hero_side": "w",
+ "key": {
+  "8.O-O-O": {
+   "nag": "great",
+   "caption": "THE TRAP IS SET",
+   "hero": 0.6
+  },
+  "9.Qd8+": {
+   "nag": "brilliant",
+   "caption": "QUEEN SACRIFICE"
+  },
+  "10.Bg5+": {
+   "nag": "great",
+   "caption": "DOUBLE CHECK",
+   "hero": 0.9
+  },
+  "11.Bd8#": {
+   "nag": "brilliant",
+   "caption": "CHECKMATE"
+  }
+ },
+ "portrait": null,
+ "portrait_hint": "Photo de Richard Réti (Wikimedia Commons, domaine public si possible)",
+ "texts": {
+  "title": [
+   "11 MOVES MASTERPIECE",
+   "RICHARD RÉTI",
+   "VS TARTAKOWER · VIENNA 1910"
+  ],
+  "header": [
+   "RICHARD RÉTI",
+   "VS TARTAKOWER · VIENNA 1910"
+  ],
+  "outro": [
+   "1–0",
+   "MATE IN 11 MOVES",
+   "RÉTI'S MINIATURE"
+  ]
+ },
+ "caption": "Only 11 moves ⏱️♟️ Réti castles into an attack, gives his queen with 9.Qd8+!! and mates with a double check. Vienna 1910.",
+ "hashtags": [
+  "chess",
+  "chesstok",
+  "chesstrap",
+  "chesshistory",
+  "checkmate"
+ ]
+}

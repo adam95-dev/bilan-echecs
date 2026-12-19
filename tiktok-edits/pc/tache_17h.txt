@@ -1,0 +1,21 @@
+Publie sur mon compte TikTok la vidéo d'échecs du jour.
+
+1. Télécharge ces 3 fichiers dans le dossier de travail, en remplaçant ceux de la veille :
+   https://raw.githubusercontent.com/adam95-dev/bilan-echecs/refs/heads/claude/tiktok-du-jour/infos.json
+   https://raw.githubusercontent.com/adam95-dev/bilan-echecs/refs/heads/claude/tiktok-du-jour/description.txt
+   https://raw.githubusercontent.com/adam95-dev/bilan-echecs/refs/heads/claude/tiktok-du-jour/video.mp4
+   Dans infos.json, la « date » doit être celle d'aujourd'hui. Sinon, arrête-toi et dis-moi que la vidéo du jour n'est pas encore prête.
+
+2. Dans mon navigateur (Claude in Chrome), ouvre https://www.tiktok.com/tiktokstudio/upload : j'y suis déjà connecté.
+   Si TikTok demande de se connecter ou affiche un captcha, arrête-toi et préviens-moi. Ne saisis jamais de mot de passe.
+
+3. Ajoute video.mp4 avec ton outil d'envoi de fichier, directement sur le champ de fichier de la page.
+   Ne clique pas sur le bouton qui ouvre la fenêtre de choix de fichier de Windows.
+
+4. Attends la fin de l'envoi. Mets le texte de description.txt en entier dans la description, à la place du nom de fichier que TikTok propose.
+
+5. Vérifie que « Qui peut regarder » est sur « Tout le monde » et que les commentaires sont autorisés. Ne change rien d'autre, puis clique sur « Publier ».
+
+6. Vérifie dans « Publications » que la vidéo apparaît. Réponds-moi en une ligne : publiée ou non, et pourquoi.
+
+Si une étape bloque, ne réessaie pas en boucle : arrête-toi et décris le blocage.

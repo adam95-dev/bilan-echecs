@@ -1,0 +1,58 @@
+{
+ "white": "Wilhelm Steinitz",
+ "black": "Curt von Bardeleben",
+ "event": "Hastings 1895",
+ "result": "1-0",
+ "pgn": "1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.c3 Nf6 5.d4 exd4 6.cxd4 Bb4+ 7.Nc3 d5 8.exd5 Nxd5 9.O-O Be6 10.Bg5 Be7 11.Bxd5 Bxd5 12.Nxd5 Qxd5 13.Bxe7 Nxe7 14.Re1 f6 15.Qe2 Qd7 16.Rac1 c6 17.d5 cxd5 18.Nd4 Kf7 19.Ne6 Rhc8 20.Qg4 g6 21.Ng5+ Ke8 22.Rxe7+ Kf8 23.Rf7+ Kg8 24.Rg7+ Kh8 25.Rxh7+ 1-0",
+ "from": "17.d5",
+ "hero_side": "w",
+ "key": {
+  "18.Nd4": {
+   "nag": "great",
+   "hero": 0.5
+  },
+  "22.Rxe7+": {
+   "nag": "brilliant",
+   "caption": "ROOK SACRIFICE"
+  },
+  "23.Rf7+": {
+   "nag": "great",
+   "hero": 0.5
+  },
+  "24.Rg7+": {
+   "nag": "brilliant",
+   "caption": "THE MAD ROOK",
+   "hero": 0.9
+  },
+  "25.Rxh7+": {
+   "nag": "brilliant",
+   "caption": "BARDELEBEN WALKS OUT"
+  }
+ },
+ "portrait": null,
+ "portrait_hint": "Photo de Wilhelm Steinitz (Wikimedia Commons, domaine public si possible)",
+ "texts": {
+  "title": [
+   "THE MAD ROOK OF",
+   "STEINITZ",
+   "VS BARDELEBEN · HASTINGS 1895"
+  ],
+  "header": [
+   "WILHELM STEINITZ",
+   "VS BARDELEBEN · HASTINGS 1895"
+  ],
+  "outro": [
+   "1–0",
+   "BARDELEBEN LEFT THE ROOM",
+   "MATE IN 10 WAS COMING"
+  ]
+ },
+ "caption": "22.Rxe7+!! and the rook keeps checking, untouchable 🏰🔥 Von Bardeleben didn't resign: he just left the hall and never came back. Steinitz then showed a mate in 10. Hastings 1895.",
+ "hashtags": [
+  "chess",
+  "chesstok",
+  "steinitz",
+  "chesshistory",
+  "brilliantmove"
+ ]
+}

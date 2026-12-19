@@ -1,0 +1,77 @@
+{
+ "white": "Mikhail Tal",
+ "black": "Bent Larsen",
+ "event": "Candidates SF, Bled 1965",
+ "result": "1-0",
+ "pgn": "1.e4 c5 2.Nf3 Nc6 3.d4 cxd4 4.Nxd4 e6 5.Nc3 d6 6.Be3 Nf6 7.f4 Be7 8.Qf3 O-O 9.O-O-O Qc7 10.Ndb5 Qb8 11.g4 a6 12.Nd4 Nxd4 13.Bxd4 b5 14.g5 Nd7 15.Bd3 b4 16.Nd5 exd5 17.exd5 f5 18.Rde1 Rf7 19.h4 Bb7 20.Bxf5 Rxf5 21.Rxe7 Ne5 22.Qe4 Qf8 23.fxe5 Rf4 24.Qe3 Rf3 25.Qe2 Qxe7 26.Qxf3 dxe5 27.Re1 Rd8 28.Rxe5 Qd6 29.Qf4 Rf8 30.Qe4 b3 31.axb3 Rf1+ 32.Kd2 Qb4+ 33.c3 Qd6 34.Bc5 Qxc5 35.Re8+ Rf8 36.Qe6+ Kh8 37.Qf7 1-0",
+ "from": "16.Nd5",
+ "hero_side": "w",
+ "key": {
+  "16.Nd5": {
+   "nag": "brilliant",
+   "caption": "KNIGHT SACRIFICE"
+  },
+  "20.Bxf5": {
+   "nag": "brilliant",
+   "caption": "BISHOP SACRIFICE",
+   "hero": 0.9
+  },
+  "21.Rxe7": {
+   "nag": "great",
+   "caption": "THE ROOK INVADES",
+   "hero": 0.8
+  },
+  "23.fxe5": {
+   "nag": "best",
+   "hero": 0.45
+  },
+  "34.Bc5": {
+   "nag": "brilliant",
+   "caption": "ANOTHER BISHOP SACRIFICE"
+  },
+  "37.Qf7": {
+   "nag": "brilliant"
+  }
+ },
+ "outro_cam": {
+  "sq": "f7",
+  "off": [
+   0.55,
+   0.62,
+   -0.35
+  ],
+  "d": 4.6,
+  "el": 17,
+  "az": -34,
+  "roll": 3,
+  "fov": 44,
+  "drift": [
+   -0.2,
+   5
+  ]
+ },
+ "texts": {
+  "title": [
+   "THE BEAUTY OF",
+   "MIKHAIL TAL",
+   "VS BENT LARSEN · BLED 1965"
+  ],
+  "header": [
+   "MIKHAIL TAL",
+   "VS LARSEN · BLED 1965"
+  ],
+  "outro": [
+   "1–0",
+   "LARSEN RESIGNS",
+   "THE MAGICIAN FROM RIGA"
+  ]
+ },
+ "caption": "Mikhail Tal vs Bent Larsen, Candidates 1965 🧙‍♂️ A knight sac, two bishop sacs… and Larsen resigns. Pure magic from the Magician from Riga. Would you have found 16.Nd5?",
+ "hashtags": [
+  "chess",
+  "chesstok",
+  "mikhailtal",
+  "chesshistory",
+  "brilliantmove"
+ ]
+}

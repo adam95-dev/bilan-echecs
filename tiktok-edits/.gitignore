@@ -1,0 +1,7 @@
+engine/node_modules/
+engine/assets/
+engine/sfx/
+engine/timeline.json
+work/
+out/
+__pycache__/

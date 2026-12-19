@@ -1,0 +1,20 @@
+{
+ "sounds": [
+  {
+   "id": "double-suicide",
+   "title": "Double Suicide (son japonais, version longue)",
+   "file": "double-suicide.m4a",
+   "start": 1.58,
+   "end": 35.7,
+   "notes": "Partie dynamique de 1,6 s à ~35,7 s (pause vers 36–39 s). Musique syncopée : les gros pics tombent souvent entre les temps."
+  },
+  {
+   "id": "the-night-is-young",
+   "title": "The Night Is Young – Circe",
+   "file": "the-night-is-young.m4a",
+   "start": 1.78,
+   "end": 30.4,
+   "notes": "Extrait de la vidéo de référence (Tal)."
+  }
+ ]
+}

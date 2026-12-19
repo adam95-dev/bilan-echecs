@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Chess edit</title>
+<style>
+@font-face { font-family: 'Anton'; src: url(assets/fonts/anton.woff2) format('woff2'); }
+@font-face { font-family: 'Mont'; font-weight: 700; src: url(assets/fonts/mont700.woff2) format('woff2'); }
+@font-face { font-family: 'Mont'; font-weight: 800; src: url(assets/fonts/mont800.woff2) format('woff2'); }
+@font-face { font-family: 'Mont'; font-weight: 900; src: url(assets/fonts/mont900.woff2) format('woff2'); }
+html, body { margin: 0; background: #000; overflow: hidden; }
+#wrap { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+#c { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+.ui { position: absolute; left: 0; width: 1080px; text-align: center; pointer-events: none; will-change: transform, opacity; }
+/* --- titre d'intro --- */
+#title { top: 330px; }
+#portrait { position: absolute; left: 50%; bottom: -40px; width: 900px; margin-left: -450px; transform-origin: 50% 100%; will-change: transform, opacity, filter; pointer-events: none; }
+#title .l1 { font: 900 66px/1 'Mont'; color: #fff; letter-spacing: 6px; text-shadow: 0 4px 24px rgba(0,0,0,.8); }
+#title .l2 { margin-top: 18px; white-space: nowrap; font: 400 168px/1 'Anton'; letter-spacing: 4px; color: #ff2d55;
+  -webkit-text-stroke: 5px #fff; paint-order: stroke fill;
+  text-shadow: 0 0 40px rgba(255,40,80,.65), 0 8px 30px rgba(0,0,0,.9); }
+#title .l3 { margin-top: 26px; font: 800 38px/1 'Mont'; color: #e9e4f2; letter-spacing: 8px; text-shadow: 0 3px 14px rgba(0,0,0,.9); }
+/* --- en-tête permanent --- */
+#header { top: 150px; }
+#header .h1 { font: 400 64px/1 'Anton'; color: #ff2d55; letter-spacing: 3px; -webkit-text-stroke: 3px #fff; paint-order: stroke fill;
+  text-shadow: 0 0 26px rgba(255,40,80,.5), 0 4px 18px rgba(0,0,0,.9); }
+#header .h2 { margin-top: 10px; font: 700 27px/1 'Mont'; color: #d8d2e4; letter-spacing: 6px; text-shadow: 0 2px 10px rgba(0,0,0,.9); }
+#traylabel { top: 282px; font: 800 22px/1 'Mont'; letter-spacing: 9px; color: #ff6b85; text-shadow: 0 0 14px rgba(255,40,80,.6), 0 2px 8px #000; }
+/* --- coup courant --- */
+#move { top: 1548px; }
+#move .pill { display: inline-flex; align-items: center; gap: 18px; padding: 16px 34px 16px 18px; border-radius: 60px;
+  background: rgba(16,14,22,.78); box-shadow: 0 8px 30px rgba(0,0,0,.6), inset 0 0 0 2px rgba(255,255,255,.10);
+  font: 800 50px/1 'Mont'; color: #fff; letter-spacing: 1px; }
+#move .dot { width: 34px; height: 34px; border-radius: 9px; box-shadow: inset 0 0 0 3px rgba(0,0,0,.35); }
+#move .num { color: #a9a1b8; font-weight: 700; }
+#move.check .pill { background: rgba(120,10,24,.85); box-shadow: 0 0 40px rgba(255,30,60,.55), inset 0 0 0 2px rgba(255,120,140,.4); }
+/* --- grand coup (brillant) --- */
+#hero { top: 1370px; }
+#hero .row { display: inline-flex; align-items: center; gap: 26px; }
+#hero .badge { width: 132px; height: 132px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font: 900 76px/1 'Mont'; color: #fff; letter-spacing: -4px; box-shadow: 0 0 50px currentColor, inset 0 -8px 0 rgba(0,0,0,.18); }
+#hero .san { font: 400 168px/1 'Anton'; color: #fff; letter-spacing: 2px; text-shadow: 0 0 40px var(--glow), 0 10px 30px rgba(0,0,0,.9); }
+#hero .cap { margin-top: 16px; font: 900 44px/1 'Mont'; letter-spacing: 8px; color: #fff; text-shadow: 0 0 22px var(--glow), 0 0 8px var(--glow), 0 3px 12px #000; }
+/* --- menace --- */
+#threat { top: 1560px; }
+#threat .pill { display: inline-flex; align-items: center; gap: 18px; padding: 16px 36px 16px 16px; border-radius: 60px;
+  background: rgba(120,10,24,.88); box-shadow: 0 0 46px rgba(255,30,60,.6), inset 0 0 0 2px rgba(255,120,140,.45);
+  font: 800 44px/1 'Mont'; color: #fff; letter-spacing: 2px; }
+#threat .ic { width: 58px; height: 58px; border-radius: 50%; background: #ff2d48; display: flex; align-items: center; justify-content: center; font: 900 40px/1 'Mont'; box-shadow: 0 0 24px #ff2d48; }
+/* --- fin --- */
+#outro { top: 190px; }
+#outro .res { font: 400 300px/1 'Anton'; color: #fff; letter-spacing: 8px;
+  text-shadow: 0 0 60px rgba(255,45,85,.9), 0 0 120px rgba(255,45,85,.5), 0 12px 40px rgba(0,0,0,.9); }
+#outro .who { margin-top: 18px; font: 900 52px/1 'Mont'; color: #fff; letter-spacing: 10px; text-shadow: 0 4px 18px #000; }
+#outro .nick { margin-top: 22px; font: 800 34px/1 'Mont'; color: #ff6b85; letter-spacing: 12px; text-shadow: 0 0 20px rgba(255,40,80,.7), 0 3px 12px #000; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="1080" height="1920"></canvas>
+  <img id="portrait" alt="">
+  <div id="title" class="ui"><div class="l1"></div><div class="l2"></div><div class="l3"></div></div>
+  <div id="header" class="ui"><div class="h1"></div><div class="h2"></div></div>
+  <div id="traylabel" class="ui">SACRIFICED</div>
+  <div id="move" class="ui"><div class="pill"><div class="dot"></div><span class="num"></span><span class="san"></span></div></div>
+  <div id="hero" class="ui"><div class="row"><div class="badge"></div><div class="san"></div></div><div class="cap"></div></div>
+  <div id="threat" class="ui"><div class="pill"><span class="ic">#</span><span class="tx"></span></div></div>
+  <div id="outro" class="ui"><div class="res"></div><div class="who"></div><div class="nick"></div></div>
+</div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
