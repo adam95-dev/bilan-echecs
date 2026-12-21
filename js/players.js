@@ -16,7 +16,7 @@ const ago = t => {
   return `il y a ${Math.floor(d / 30)} mois`;
 };
 const RT = [['rapid', 'Rapide'], ['blitz', 'Blitz'], ['bullet', 'Bullet']];
-const ratingsText = p => RT.filter(([k]) => p.ratings?.[k]).map(([k, l]) => `${l} ${p.ratings[k]}`).join(' · ');
+const ratingsText = p => RT.filter(([k]) => p.ratings?.[k]).map(([k, l]) => `${l} ${p.ratings[k]}${p.best?.[k]?.r > p.ratings[k] ? ` (record ${p.best[k].r})` : ''}`).join(' · ');
 
 // parties analysées et coups brillants d'un pseudo, d'après les résumés enregistrés
 function analysedOf(u) {

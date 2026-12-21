@@ -1,5 +1,6 @@
 // Base d'ouvertures (lichess-org/chess-openings, domaine public) + traduction des noms.
 import { hashKey, epdOf } from './hash.js';
+import { Chess } from './chess.js';
 
 let DB = null;
 let loading = null;
@@ -23,19 +24,55 @@ export function nameAt(fen) {
   const n = node(fen);
   return n && n[0] >= 0 ? DB.names[n[0]] : null;
 }
-// Nom (en anglais) le plus court pour un code ECO (« C50 » → « Italian Game ») : sert aux parties pas encore analysées.
-let ECO = null;
-export function nameForEco(code) {
-  if (!DB || !code) return null;
-  if (!ECO) {
-    ECO = {};
-    for (const n of Object.values(DB.pos)) {
-      if (n[0] < 0 || !n[1]) continue;
-      const name = DB.names[n[0]], cur = ECO[n[1]];
-      if (!cur || name.length < cur.length) ECO[n[1]] = name;
-    }
+// Famille d'ouverture (en anglais, « Caro-Kann Defense ») réellement jouée dans une partie : dernière
+// position répertoriée des 30 premiers demi-coups. Le code ECO de Chess.com ne suffit pas : B07 couvre
+// la Pirc comme la « Défense du lion », A00 une vingtaine d'ouvertures. Gardé par partie (les parties
+// Chess.com ne changent pas) : environ 2 ms par partie à calculer.
+const OP_KEY = 'bilan:op';
+let OPS = null, opTimer = 0;
+const opCache = () => {
+  if (!OPS) { try { OPS = JSON.parse(localStorage.getItem(OP_KEY) || '{}'); } catch { OPS = {}; } }
+  return OPS;
+};
+const saveOps = () => {
+  clearTimeout(opTimer);
+  opTimer = setTimeout(() => { try { localStorage.setItem(OP_KEY, JSON.stringify(OPS)); } catch { /* plein : tant pis */ } }, 1000);
+};
+function familyOfPgn(pgn) {
+  const body = pgn.replace(/^\s*(\[[^\n]*\]\s*)+/, '').replace(/\{[^}]*\}/g, ' ').replace(/\d+\.(\.\.)?/g, ' ');
+  const sans = body.split(/\s+/).filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*|\$\d+)$/.test(t)).slice(0, 30);
+  const ch = new Chess();
+  let name = null, out = 0;
+  for (const s of sans) {
+    let mv = null;
+    try { mv = ch.move(s); } catch { /* coup illisible */ }
+    if (!mv) break;
+    const n = node(ch.fen());
+    if (!n) { if (++out >= 6) break; continue; }
+    out = 0;
+    if (n[0] >= 0) name = DB.names[n[0]];
   }
-  return ECO[code] || null;
+  return name ? name.split(':')[0] : '';
+}
+// Famille déjà connue (sans calcul), ou undefined
+export const knownOpening = id => opCache()[id];
+export function openingOf(game) {
+  if (!DB || !game?.pgn) return null;
+  const c = opCache();
+  if (!(game.id in c)) { c[game.id] = familyOfPgn(game.pgn); saveOps(); }
+  return c[game.id] || null;
+}
+// Calcule les ouvertures manquantes par petits paquets, sans bloquer l'affichage. Rend true si du neuf.
+export async function warmOpenings(games, isCancelled) {
+  await loadOpenings();
+  const c = opCache();
+  const todo = games.filter(g => g.pgn && !(g.id in c));
+  for (let k = 0; k < todo.length; k += 40) {
+    if (isCancelled?.()) return false;
+    for (const g of todo.slice(k, k + 40)) openingOf(g);
+    await new Promise(r => setTimeout(r));
+  }
+  return todo.length > 0;
 }
 export function ecoAt(fen) {
   const n = node(fen);

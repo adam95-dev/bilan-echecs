@@ -3,7 +3,7 @@ import { Chess } from './chess.js';
 import { $, esc, sanFr, evalText, evalShort, winPct, monthLabel, dateLabel, toast, colorName, PIECE } from './util.js';
 import { CLS, SUMMARY_ORDER, NOTABLE, BAD, clsIcon, COACH_SVG } from './icons.js';
 import { Engine } from './engine.js';
-import { loadOpenings, nameAt, trOpening, bookMoves, mainLineFrom, isBook } from './openings.js';
+import { loadOpenings, nameAt, trOpening, bookMoves, mainLineFrom, isBook, knownOpening, warmOpenings } from './openings.js';
 import { parsePgn, analysePositions, buildReview, playUci, quickClass, terminal, lineEv, sameMove, eloFromAccuracy, CLASSIF_VERSION } from './analysis.js';
 import { explainMove, summaryText, lineText, claudePrompt, moveNo } from './explain.js';
 import { getProfile, getArchives, getMonthGames, getAllGames, getRatings, gameFromPgn } from './chesscom.js';
@@ -193,7 +193,7 @@ async function connect() {
 
 async function updateRatings(subj) {
   for (const u of subj.accounts) {
-    try { await savePlayer({ u, ratings: await getRatings(u) }); } catch { /* pas grave */ }
+    try { const R = await getRatings(u); await savePlayer({ u, ratings: R.last, best: R.best }); } catch { /* pas grave */ }
   }
   if (S.subject === subj) renderSubjectHead();
   if (document.body.dataset.tab === 'players') showPlayersView();
@@ -217,7 +217,16 @@ async function fetchAllGames(subj, { onProgress, isCancelled } = {}) {
   const games = dedupe(acc);
   S.allGames = { key: keyOf(subj), games };
   for (const u of subj.accounts) savePlayer({ u, total: games.filter(g => g.account === u).length }).catch(() => {});
+  warmOps(games);
   return games;
+}
+
+// Ouvertures réellement jouées, calculées en tâche de fond (2 ms par partie, une seule fois)
+function warmOps(games) {
+  warmOpenings(games).then(fresh => {
+    if (!fresh) return;
+    if (document.body.dataset.tab === 'stats') showStatsView(); else renderGameListSoon();
+  }).catch(() => {});
 }
 
 // Charge le mois choisi, ou toutes les parties (la liste se remplit au fur et à mesure).
@@ -250,6 +259,7 @@ async function loadPeriod() {
     }
     renderGameList({ keepScroll: true });
     refreshSummaries(S.games);
+    warmOps(S.games);
   } catch (e) {
     if (token === S.loadToken && e.name !== 'AbortError') setListMsg(e.message);
   }
@@ -263,7 +273,10 @@ function avatarHtml(u, cls = 'ava') {
   return p?.avatar ? `<img src="${esc(p.avatar)}" alt="" class="${cls}">` : `<span class="${cls} ini">${esc(name[0].toUpperCase())}</span>`;
 }
 const RT = [['rapid', 'Rapide'], ['blitz', 'Blitz'], ['bullet', 'Bullet']];
-const ratingsText = u => RT.filter(([k]) => mem.players.get(u)?.ratings?.[k]).map(([k, l]) => `${l} ${mem.players.get(u).ratings[k]}`).join(' · ');
+const ratingsText = u => {
+  const p = mem.players.get(u);
+  return RT.filter(([k]) => p?.ratings?.[k]).map(([k, l]) => `${l} ${p.ratings[k]}${p.best?.[k]?.r > p.ratings[k] ? ` (record ${p.best[k].r})` : ''}`).join(' · ');
+};
 
 function renderSubjectHead() {
   const s = S.subject;
@@ -329,7 +342,8 @@ function gameItem(g) {
   const right = acc != null ? `<span class="g-acc" title="Précision">${acc.toFixed(1)}</span>` : waiting ? '<span class="g-wait" title="En attente d’analyse">⏳</span>' : '';
   const cur = S.game?.id === g.id ? ' cur' : '';
   const several = S.subject?.accounts.length > 1 && !S.account;
-  const meta = [g.timeClass, dateLabel(g.endTime), full && s.op ? openingFamily(s.op) : (waiting ? 'en attente d’analyse' : g.termination), several ? nameOf(g.account) : ''];
+  const op = full && s.op ? openingFamily(s.op) : knownOpening(g.id) ? trOpening(knownOpening(g.id)) : '';
+  const meta = [g.timeClass, dateLabel(g.endTime), op || (waiting ? 'en attente d’analyse' : g.termination), several ? nameOf(g.account) : ''];
   return `<li><button class="game${cur}${waiting ? ' pending' : ''}" data-id="${esc(g.id)}">
       <span class="res ${res}" title="${res === 'V' ? 'Victoire' : res === 'D' ? 'Défaite' : 'Nulle'}">${res}</span>
       <span class="g-main"><span class="g-opp"><i class="dot ${me || 'w'}"></i>${esc(opp.name)} <em>(${esc(opp.rating ?? '?')})</em></span>

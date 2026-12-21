@@ -4,7 +4,7 @@ import { esc, monthLabel } from './util.js';
 import { CLS, SUMMARY_ORDER, clsIcon } from './icons.js';
 import { mem } from './db.js';
 import { accOfSum } from './summary.js';
-import { trOpening, loadOpenings, nameForEco } from './openings.js';
+import { trOpening, loadOpenings, knownOpening } from './openings.js';
 import { myAccounts } from './players.js';
 
 const F = { period: '1y', tc: 'all', account: null };
@@ -48,7 +48,7 @@ function rowsFor(accounts, allGames) {
   return allGames.map(g => sums.get(g.id) || {
     id: g.id, t: g.endTime, c: g.userColor, res: resOf(g.result, g.userColor), tc: g.tcKey, account: g.account,
     myR: (g.userColor === 'w' ? g.white : g.black).rating, oppR: (g.userColor === 'w' ? g.black : g.white).rating,
-    opp: (g.userColor === 'w' ? g.black : g.white).name, term: g.termination, fam: family(nameForEco(g.ecoCode)), a: false,
+    opp: (g.userColor === 'w' ? g.black : g.white).name, term: g.termination, fam: family(knownOpening(g.id)), a: false,
   }).filter(r => r.c);
 }
 function filterRows(rows, { usePeriod = true } = {}) {
@@ -86,6 +86,22 @@ function resBar(res, n) {
   return `<span class="rbar" role="img" aria-label="${res.V} victoires, ${res.N} nulles, ${res.D} défaites">${['V', 'N', 'D'].map(k => (res[k] ? `<i style="flex:${res[k]};background:${RES_COL[k]}" title="${k === 'V' ? 'Victoires' : k === 'N' ? 'Nulles' : 'Défaites'} : ${res[k]} (${pct(res[k], n)} %)">${pct(res[k], n) >= 18 ? pct(res[k], n) + ' %' : ''}</i>` : '')).join('')}</span>`;
 }
 const resLegend = `<p class="rlegend">${[['V', 'Victoires'], ['N', 'Nulles'], ['D', 'Défaites']].map(([k, l]) => `<span><i style="background:${RES_COL[k]}"></i>${l}</span>`).join('')}</p>`;
+// Plus haut classement atteint (record Chess.com), pour la cadence choisie ou la meilleure
+function recordTile(accounts, rows) {
+  const tcs = F.tc === 'all' ? ['rapid', 'blitz', 'bullet', 'daily'] : [F.tc];
+  let best = null;
+  for (const u of F.account ? [F.account] : accounts) {
+    const b = mem.players.get(u)?.best || {};
+    for (const k of tcs) if (b[k] && (!best || b[k].r > best.r)) best = { ...b[k], k };
+  }
+  if (!best) { // pas encore de records Chess.com : d'après les parties chargées
+    for (const r of rows) if (r.myR && tcs.includes(r.tc) && (!F.account || r.account === F.account) && (!best || r.myR > best.r)) best = { r: r.myR, t: r.t / 1000, k: r.tc };
+  }
+  if (!best) return tile('–', 'Record', 'plus haut Elo');
+  const d = new Date(best.t * 1000);
+  const when = best.t ? monthLabel(d.getFullYear(), d.getMonth() + 1) : '';
+  return tile(String(best.r), 'Record', [TC_LABEL[best.k], when].filter(Boolean).join(' · '));
+}
 function tile(v, label, sub = '') {
   return `<div class="tile"><b>${esc(v)}</b><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 }
@@ -111,7 +127,7 @@ function bucketize(rows, valueOf, span) {
   }
   return [...B.values()].sort((a, b) => a.t - b.t);
 }
-function lineChart({ series, unit = '', decimals = 1, width }) {
+function lineChart({ series, unit = '', decimals = 1, width, table: withTable = true }) {
   const all = series.flatMap(s => s.pts);
   if (all.length < 2) return '';
   const W = Math.max(260, width), H = 170, L = 36, R = 48, T = 14, Bm = 24;
@@ -140,7 +156,7 @@ function lineChart({ series, unit = '', decimals = 1, width }) {
   const id = 'c' + (++chartSeq);
   charts.set(id, { series, X, xs, fmtV, W, L, R });
   const legend = series.length > 1 ? `<p class="clegend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</p>` : '';
-  const table = `<details class="ctable"><summary>Voir les valeurs</summary><table><tr><th>Période</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>${
+  const table = !withTable ? '' : `<details class="ctable"><summary>Voir les valeurs</summary><table><tr><th>Période</th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr>${
     xs.map(x => `<tr><td>${esc((all.find(p => p.x === x) || {}).label || '')}</td>${series.map(s => { const p = s.pts.find(q => q.x === x); return `<td>${p ? esc(fmtV(p.y)) : '–'}</td>`; }).join('')}</tr>`).join('')}</table></details>`;
   return `${legend}<div class="chart" data-chart="${id}" tabindex="0">${h}<div class="tip" hidden></div></div>${table}`;
 }
@@ -187,7 +203,7 @@ function progressSection(S, width) {
     const B = bucketize(rows.filter(r => r.tc === k), r => r.myR, span);
     return { name: TC_LABEL[k], color: SERIES[i], pts: B.map(b => ({ x: b.t, y: b.last.myR, label: b.label, n: b.vals.length })) };
   }).filter(s => s.pts.length);
-  const rChart = rSeries.some(s => s.pts.length >= 2) ? lineChart({ width, series: rSeries, decimals: 0 }) : '';
+  const rChart = rSeries.some(s => s.pts.length >= 2) ? lineChart({ width, series: rSeries, decimals: 0, table: false }) : '';
   if (!accChart && !rChart) return '';
   return `<h3 class="ssec">Progression</h3><div class="scard">
     ${accChart ? `<h4>Précision ${span > 140 * 86400000 ? 'mois par mois' : 'semaine par semaine'}</h4>${accChart}` : '<p class="muted small">La courbe de précision apparaît avec des parties analysées sur plusieurs semaines.</p>'}
@@ -388,7 +404,8 @@ export async function renderStatsView(el, ctx) {
   }
   h += `<div class="tiles">${tile(fmt1(S.acc), 'Précision moy.', S.nA ? plural(S.nA, 'partie analysée', 'parties analysées') : 'aucune analyse')}
     ${tile(S.elo == null ? '–' : String(Math.round(S.elo)), 'Note de partie moy.', 'estimée')}
-    ${tile(S.score == null ? '–' : Math.round(S.score * 100) + ' %', 'Points marqués', `${S.res.V} V · ${S.res.N} N · ${S.res.D} D`)}</div>`;
+    ${tile(S.score == null ? '–' : Math.round(S.score * 100) + ' %', 'Points marqués', `${S.res.V} V · ${S.res.N} N · ${S.res.D} D`)}
+    ${recordTile(subject.accounts, rowsAll)}</div>`;
   if (who === 'other') h += prepSection(S, filterRows(rowsAll, { usePeriod: false }), names[0]);
   if (who === 'other') {
     const mine = myAccounts().map(p => p.u);

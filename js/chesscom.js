@@ -24,15 +24,17 @@ export async function getProfile(user) {
   return getJson(API + encodeURIComponent(user.toLowerCase()));
 }
 
-// Classements actuels : { rapid, blitz, bullet, daily } (dernière valeur connue)
+// Classements : { last: { rapid, blitz, bullet, daily }, best: { rapid: { r, t }, … } }
+// (dernière valeur connue et record, avec la date du record en secondes)
 export async function getRatings(user) {
   const j = await getJson(API + encodeURIComponent(user.toLowerCase()) + '/stats');
-  const out = {};
+  const last = {}, best = {};
   for (const k of ['rapid', 'blitz', 'bullet', 'daily']) {
-    const r = j['chess_' + k]?.last?.rating;
-    if (r) out[k] = r;
+    const s = j['chess_' + k];
+    if (s?.last?.rating) last[k] = s.last.rating;
+    if (s?.best?.rating) best[k] = { r: s.best.rating, t: s.best.date || 0 };
   }
-  return out;
+  return { last, best };
 }
 
 // Liste des mois disponibles, du plus récent au plus ancien : [{y, m, url}]
