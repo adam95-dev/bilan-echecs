@@ -129,7 +129,7 @@ export function explainMove(r, positions, userColor) {
         paras.push(`Le meilleur coup était ${sanFr(bm.san)}${why}.`);
       }
     }
-    if (r.cls === 'miss') paras.push(mateFor(r.evBefore) ? 'Vous aviez un mat forcé : une belle occasion manquée !' : 'Il y avait mieux à faire pour profiter de l’erreur adverse.');
+    if (r.cls === 'miss') paras.push(mateFor(r.evBefore) ? 'Vous aviez un mat forcé : une belle occasion manquée !' : r.punish ? 'Il y avait mieux à faire pour profiter de l’erreur adverse.' : 'Vous aviez l’avantage, mais vous avez laissé passer un coup bien plus fort.');
     if (P.lines[0]) alt = { label: 'Meilleur coup', fromPly: i - 1, pv: P.lines[0].pv };
     if (A.lines[0]) line = { label: 'Réfutation', fromPly: i, pv: A.lines[0].pv };
   } else if (!evA.term && r.cls !== 'book') {

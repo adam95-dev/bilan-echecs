@@ -254,10 +254,15 @@ export function pvSacrifice(m, playedPv, altPv) {
 // Version des règles des coups brillants, comptés dans les résumés de la liste des parties.
 // La changer refait ces résumés, et réanalyse les parties dont les évaluations ne sont plus gardées :
 // inutile pour les autres catégories, recalculées à chaque ouverture d'une partie.
-export const CLASSIF_VERSION = 2;
+export const CLASSIF_VERSION = 3;
 
-// Précision (recalée le 21/12/2026) : sévérité par coup, poids de la moyenne pondérée, plancher de la moyenne harmonique.
-const ACC_K = 0.075, ACC_MIX = 0.4, ACC_FLOOR = 25;
+// Précision (recalée le 21/12/2026 sur 34 parties à précision Chess.com) : sévérité par coup, poids de
+// la moyenne pondérée, plancher de la moyenne harmonique.
+const ACC_K = 0.08, ACC_MIX = 0.4, ACC_FLOOR = 25;
+// Courbe des « points espérés » pour classer les coups : plus plate que celle de Lichess (0,00368),
+// comme Chess.com pour des joueurs de club. Un avantage de +5 n'y vaut pas une partie gagnée, donc
+// lâcher une pièce en position gagnante coûte plus. Réglée sur 8 bilans Chess.com du user.
+const EP_K = 0.003;
 
 // ---- Phases de jeu --------------------------------------------------------
 function phaseInfo(fen) {
@@ -293,13 +298,14 @@ export function buildReview(parsed, positions) {
     const c = m.color;
     const best = P.lines[0];
     const bestEv = P.ev;
-    const wB = winFor(bestEv, c);
+    const wB = winFor(bestEv, c, EP_K);
     const idx = P.lines.findIndex(l => sameMove(l.uci, m));
     const evAfter = idx >= 0 && A.src !== 't' ? lineEv(P.lines[idx]) : A.ev;
-    const wA = winFor(evAfter, c);
+    const wA = winFor(evAfter, c, EP_K);
     const loss = idx === 0 ? 0 : Math.max(0, wB - wA);
     const legalCount = new Chess(m.before).moves().length;
-    const book = bookRun && i <= 40 && isBook(m.after);
+    // Une ouverture répertoriée mais qui perd beaucoup (2...f6 ?!) n'est pas de la théorie pour Chess.com
+    const book = bookRun && i <= 40 && isBook(m.after) && loss < 10;
     if (!book) bookRun = false;
     const prev = list[i - 2];
 
@@ -313,11 +319,11 @@ export function buildReview(parsed, positions) {
     else if (loss < 20) cls = 'mistake';
     else cls = 'blunder';
 
-    const gap = P.lines.length > 1 ? winFor(lineEv(P.lines[0]), c) - winFor(lineEv(P.lines[1]), c) : 0;
+    const gap = P.lines.length > 1 ? winFor(lineEv(P.lines[0]), c, EP_K) - winFor(lineEv(P.lines[1]), c, EP_K) : 0;
     const hadMate = bestEv.mate != null && (c === 'w' ? bestEv.mate > 0 : bestEv.mate < 0);
     // « l'autre » bon coup : la 2e ligne si on a joué la 1re, sinon la 1re
     const alt = P.lines.length > 1 ? (idx === 0 ? P.lines[1] : P.lines[0]) : null;
-    const wAlt = alt ? winFor(lineEv(alt), c) : null;
+    const wAlt = alt ? winFor(lineEv(alt), c, EP_K) : null;
     const crushingAnyway = !hadMate && (wAlt != null ? wAlt >= 90 : wB >= 95);
     let sac = null;
     if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !crushingAnyway && !m.promotion && !m.san.includes('#')) {
@@ -330,11 +336,17 @@ export function buildReview(parsed, positions) {
     // bilans Chess.com : les reprises forcées et les mats comptent aussi, pas les coups quand on
     // gagne de toute façon.
     const punish = !!prev && prev.loss >= 10;
-    if (cls === 'best' && P.lines.length > 1 && wA >= 30 && !crushingAnyway && gap >= 20) cls = 'great';
+    // un mat n'est pas un « très bon coup » quand l'autre coup gagnait aussi nettement
+    const altWinsToo = hadMate && alt && winFor(lineEv(alt), c) >= 80;
+    if (cls === 'best' && P.lines.length > 1 && wA >= 30 && !crushingAnyway && !altWinsToo && gap >= 20) cls = 'great';
+    // « Coup manqué » : on était mieux et on laisse passer l'occasion sans pour autant se mettre en
+    // danger (ou sans punir l'erreur adverse), ou bien on rate un mat forcé.
+    const keepsMate = evAfter.mate != null && (c === 'w' ? evAfter.mate > 0 : evAfter.mate < 0);
     if (cls === 'mistake' || cls === 'blunder') {
       const oppErred = prev && prev.loss >= 10;
-      if ((oppErred || hadMate) && wB >= 60 && wA >= 30) cls = 'miss';
+      if (wB >= 60 && (wA >= 45 || (oppErred && wA >= 30))) cls = 'miss';
     }
+    if (hadMate && !keepsMate && loss >= 5 && ['good', 'inaccuracy', 'mistake', 'blunder'].includes(cls)) cls = 'miss';
     const accLoss = ['best', 'brilliant', 'great', 'book', 'forced'].includes(cls) ? 0 : loss;
     // précision du coup : formule de Lichess, plus sévère (constante recalée sur la précision Chess.com de 24 parties)
     const acc = accLoss <= 0 ? 100 : Math.min(100, Math.max(0, 103.1668100711649 * Math.exp(-ACC_K * accLoss) - 3.166924740191411 + 1));
@@ -344,7 +356,7 @@ export function buildReview(parsed, positions) {
 
   // précision : moyenne pondérée par la volatilité et moyenne harmonique, comme Lichess, mais dosées
   // pour coller à Chess.com (24 parties du user : écart moyen 9,7 → 5,8 points, 7 en validation croisée)
-  const ws = positions.map(p => winPct(p.ev));
+  const ws = positions.map(p => winPct(p.ev, EP_K));
   const n = list.length;
   const win = Math.min(8, Math.max(2, Math.floor(n / 10)));
   const weights = [];
@@ -361,7 +373,7 @@ export function buildReview(parsed, positions) {
     const hm = mine.length / mine.reduce((s, o) => s + 1 / Math.max(ACC_FLOOR, o.x.acc), 0);
     accuracy[col] = ACC_MIX * wm + (1 - ACC_MIX) * hm;
     const real = mine.filter(o => o.x.cls !== 'book' && o.x.cls !== 'forced');
-    elo[col] = real.length >= 5 ? eloFromAccuracy(accuracy[col]) : null;
+    elo[col] = real.length >= 5 ? eloFromAccuracy(accuracy[col], +parsed.headers?.[col === 'w' ? 'WhiteElo' : 'BlackElo'] || 0) : null;
     phases[col] = {};
     for (const ph of ['opening', 'middlegame', 'endgame']) {
       const inPh = mine.filter(o => o.x.phase === ph);
@@ -375,16 +387,20 @@ export function buildReview(parsed, positions) {
   return { moves: list, accuracy, counts, elo, phases, midStart, endStart, avgLoss: acpl };
 }
 
-// Elo estimé (« classement de la partie ») à partir de la précision. Barème approximatif, recalé
-// sur de vrais bilans Chess.com (79,6 % → 1300, 87,1 % → 1550) ; à affiner avec plus de parties.
-const ELO_TABLE = [[0, 100], [40, 250], [50, 400], [60, 650], [70, 950], [75, 1120], [80, 1310], [85, 1480], [90, 1700], [94, 2000], [97, 2400], [100, 2900]];
-export function eloFromAccuracy(a) {
+// Note de partie (le « classement de la partie » de Chess.com) estimée à partir de la précision.
+// Recalée le 21/12/2026 sur 12 bilans Chess.com du user : à précision égale, Chess.com ne donne jamais
+// plus que l'Elo du joueur + 750 environ (97 % → 1500 pour un joueur à 740).
+const ELO_TABLE = [[0, 100], [40, 100], [55, 250], [65, 400], [71, 600], [75, 880], [80, 1220], [85, 1480], [90, 1700], [94, 2000], [97, 2400], [100, 2900]];
+const ELO_CAP = 750;
+export function eloFromAccuracy(a, rating) {
   if (a == null) return null;
+  let e = ELO_TABLE[ELO_TABLE.length - 1][1];
   for (let k = 1; k < ELO_TABLE.length; k++) {
     const [a1, e1] = ELO_TABLE[k], [a0, e0] = ELO_TABLE[k - 1];
-    if (a <= a1) return Math.round((e0 + ((a - a0) / (a1 - a0)) * (e1 - e0)) / 50) * 50;
+    if (a <= a1) { e = e0 + ((a - a0) / (a1 - a0)) * (e1 - e0); break; }
   }
-  return 3100;
+  if (rating > 0) e = Math.min(e, rating + ELO_CAP);
+  return Math.max(100, Math.round(e / 50) * 50);
 }
 
 function stdev(a) {
@@ -399,9 +415,9 @@ export { VAL, PIECE };
 // P = { ev, lines } de la position avant le coup, evAfter = évaluation après.
 export function quickClass(m, P, evAfter) {
   const c = m.color;
-  const wB = winFor(P.ev, c);
+  const wB = winFor(P.ev, c, EP_K);
   const idx = P.lines.findIndex(l => sameMove(l.uci, m));
-  const wA = winFor(idx >= 0 ? lineEv(P.lines[idx]) : evAfter, c);
+  const wA = winFor(idx >= 0 ? lineEv(P.lines[idx]) : evAfter, c, EP_K);
   const loss = idx === 0 ? 0 : Math.max(0, wB - wA);
   const cls = idx === 0 ? 'best' : loss < 2 ? 'excellent' : loss < 5 ? 'good' : loss < 10 ? 'inaccuracy' : loss < 20 ? 'mistake' : 'blunder';
   return { cls, loss, wA, wB };

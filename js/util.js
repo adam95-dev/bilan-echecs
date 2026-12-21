@@ -31,14 +31,14 @@ export const other = c => (c === 'w' ? 'b' : 'w');
 // Une évaluation est toujours exprimée du point de vue des Blancs :
 //   { cp: 35 } ou { mate: 3 } (mat en 3 pour les Blancs) ou { mate: -2 }
 //   { term: '1-0' | '0-1' | '1/2' } pour une position finale.
-export function winPct(ev) {
+export function winPct(ev, k = 0.00368208) {
   if (!ev) return 50;
   if (ev.term) return ev.term === '1-0' ? 100 : ev.term === '0-1' ? 0 : 50;
   if (ev.mate != null) return ev.mate > 0 ? 100 : ev.mate < 0 ? 0 : 50;
   const cp = Math.max(-1000, Math.min(1000, ev.cp ?? 0));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  return 50 + 50 * (2 / (1 + Math.exp(-k * cp)) - 1);
 }
-export const winFor = (ev, color) => (color === 'w' ? winPct(ev) : 100 - winPct(ev));
+export const winFor = (ev, color, k) => (color === 'w' ? winPct(ev, k) : 100 - winPct(ev, k));
 
 // centipions bornés (pour la perte moyenne)
 export function cpOf(ev) {
