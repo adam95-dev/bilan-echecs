@@ -1,5 +1,5 @@
 // Service worker : l'appli fonctionne hors ligne (sauf le chargement des parties Chess.com).
-const CACHE = 'bilan-v3';
+const CACHE = 'bilan-v4';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chess.js', 'js/chesscom.js', 'js/engine.js', 'js/explain.js',

@@ -176,18 +176,21 @@ export class Board {
     });
   }
   _bindPointer() {
-    let drag = null;
+    let drag = null, tapTo = null;
     this.el.addEventListener('pointerdown', e => {
       if (!this.interactive || e.button > 0 || !this.promo.hidden) return;
       const sq = this._squareFromEvent(e);
       if (!sq) return;
       if (this.sel && this.sel.sq !== sq && this.sel.moves.some(m => m.to === sq)) {
+        // au doigt, on joue au relâcher : un glissé pour faire défiler la page ne joue rien
+        if (e.pointerType === 'touch') { tapTo = { from: this.sel.sq, to: sq, x0: e.clientX, y0: e.clientY }; return; }
         this._tryMove(this.sel.sq, sq);
         return;
       }
+      const already = this.sel?.sq === sq;
       if (!this._select(sq)) { this._clearSel(); return; }
       const pe = this.pcs.querySelector(`.pc[data-sq="${sq}"]`);
-      drag = { sq, pe, x0: e.clientX, y0: e.clientY, moving: false };
+      drag = { sq, pe, x0: e.clientX, y0: e.clientY, moving: false, fresh: !already };
       this.el.setPointerCapture(e.pointerId);
       e.preventDefault();
     });
@@ -219,8 +222,26 @@ export class Board {
       d.pe.style.transform = `translate(${t.x * 100}%,${t.y * 100}%)`;
       this._tryMove(d.sq, to);
     };
-    this.el.addEventListener('pointerup', end);
-    this.el.addEventListener('pointercancel', end);
+    this.el.addEventListener('pointerup', e => {
+      if (tapTo) {
+        const t = tapTo;
+        tapTo = null;
+        if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) < 12 && this.sel?.sq === t.from) this._tryMove(t.from, t.to);
+        return;
+      }
+      end(e);
+    });
+    // le navigateur a pris la main (défilement de la page au doigt) : on annule
+    this.el.addEventListener('pointercancel', () => {
+      tapTo = null;
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      d.pe?.classList.remove('drag');
+      const { x, y } = this.xy(d.sq);
+      if (d.pe) d.pe.style.transform = `translate(${x * 100}%,${y * 100}%)`;
+      if (d.fresh) this._clearSel();
+    });
   }
 }
 

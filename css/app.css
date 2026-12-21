@@ -20,6 +20,8 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
+/* pas de zoom au double appui (boutons Suivant tapés vite), le zoom à deux doigts reste possible */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -237,7 +239,7 @@ body.var-on .board-wrap, body.var-on .player, body.var-on .varbar { --bw: min(10
 .progress .bar { height: 100%; background: var(--green); width: 0; transition: width .25s; }
 
 .graph-slot { margin: 4px 0 10px; }
-.graph { height: 86px; border-radius: 6px; overflow: hidden; cursor: pointer; touch-action: none; }
+.graph { height: 86px; border-radius: 6px; overflow: hidden; cursor: pointer; touch-action: pan-y; }
 .graph svg { display: block; }
 
 .mlist { max-height: 230px; overflow-y: auto; background: var(--panel2); border-radius: 6px; padding: 4px 0; font-size: 14px; }
@@ -384,7 +386,7 @@ body[data-tab="players"] .layout, body[data-tab="stats"] .layout { display: none
 .snote { background: #2f2d2a; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
 .snote p { margin: 0 0 6px; color: #cfcecc; }
 .snote p:last-child { margin: 0; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .tile { background: var(--panel); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; }
 .tile b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tile span { color: #cfcecc; font-size: 13px; margin-top: 4px; }
@@ -460,7 +462,7 @@ b.down { color: #e26b5a; }
   body.view-game .tabs { display: none; }
   body.view-game { padding-bottom: 0; }
   .view { padding: 12px 10px; }
-  .tiles { gap: 6px; }
+  .tiles { gap: 6px; grid-template-columns: repeat(2, 1fr); }
   .tile { padding: 10px; }
   .tile b { font-size: 21px; }
   .ptable th { width: 96px; }
@@ -484,7 +486,8 @@ b.down { color: #e26b5a; }
   .board-wrap { min-width: 0; gap: 0; }
   .evalbar { width: 14px; border-radius: 0; }
   .ev-txt { font-size: 8.5px; letter-spacing: -.3px; }
-  .board { border-radius: 0; box-shadow: none; }
+  .board { border-radius: 0; box-shadow: none; touch-action: pan-y; }
+  .dlg textarea { font-size: 16px; }
   .player { width: 100%; padding: 0 10px; min-height: 38px; }
   .player .ava { width: 28px; height: 28px; }
   .varbar { width: calc(100% - 16px); }
@@ -498,6 +501,10 @@ b.down { color: #e26b5a; }
   .rev .ph { display: none; }
   .top { min-height: 52px; }
 }
+/* écran tactile : glisser verticalement sur l'échiquier fait défiler la page (on joue en touchant
+   la pièce puis la case, ou en la glissant de côté) */
+@media (pointer: coarse) { .board { touch-action: pan-y; } }
+
 @media (prefers-reduced-motion: reduce) {
   .pc.anim, .evalbar .fill, .progress .bar, #toast { transition: none; }
   .badge.pop svg { animation: none; }

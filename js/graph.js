@@ -13,7 +13,10 @@ export class EvalGraph {
     el.classList.add('graph');
     this.ro = new ResizeObserver(() => this.draw());
     this.ro.observe(el);
-    let down = false;
+    // À la souris, on choisit le coup tout de suite. Au doigt, seulement sur un appui court ou un
+    // glissé horizontal : un glissé vertical fait défiler la page sans changer de coup. Le suivi passe
+    // par window : le panneau se redessine à chaque coup et le graphique peut changer de place.
+    let down = null;
     const seek = e => {
       const r = el.getBoundingClientRect();
       const n = Math.max(1, this.data.total - 1);
@@ -21,9 +24,34 @@ export class EvalGraph {
       const max = this.data.evs.filter(Boolean).length - 1;
       this.onSeek?.(Math.max(0, Math.min(Math.min(n, max), i)));
     };
-    el.addEventListener('pointerdown', e => { down = true; el.setPointerCapture(e.pointerId); seek(e); });
-    el.addEventListener('pointermove', e => { if (down) seek(e); });
-    el.addEventListener('pointerup', () => { down = false; });
+    const onMove = e => {
+      if (!down || e.pointerId !== down.id) return;
+      if (!down.scrub) {
+        const dx = Math.abs(e.clientX - down.x), dy = Math.abs(e.clientY - down.y);
+        if (dx < 10 || dx < dy * 1.5) return;
+        down.scrub = true;
+      }
+      seek(e);
+    };
+    const onUp = e => {
+      if (down && e.pointerId === down.id && !down.scrub && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10) seek(e);
+      stop();
+    };
+    const stop = () => {
+      down = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', stop);
+    };
+    el.addEventListener('pointerdown', e => {
+      stop();
+      const touch = e.pointerType === 'touch';
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, scrub: !touch };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', stop);
+      if (!touch) { e.preventDefault(); seek(e); }
+    });
   }
   // evs : évaluations par position (peut contenir des null pendant l'analyse)
   setData(evs, cls, total) { this.data = { evs, cls: cls || [], total: total || evs.length }; this.draw(); }
