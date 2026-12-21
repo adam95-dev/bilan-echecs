@@ -256,6 +256,9 @@ export function pvSacrifice(m, playedPv, altPv) {
 // inutile pour les autres catégories, recalculées à chaque ouverture d'une partie.
 export const CLASSIF_VERSION = 2;
 
+// Précision (recalée le 21/12/2026) : sévérité par coup, poids de la moyenne pondérée, plancher de la moyenne harmonique.
+const ACC_K = 0.075, ACC_MIX = 0.4, ACC_FLOOR = 25;
+
 // ---- Phases de jeu --------------------------------------------------------
 function phaseInfo(fen) {
   const b = boardOf(fen);
@@ -333,12 +336,14 @@ export function buildReview(parsed, positions) {
       if ((oppErred || hadMate) && wB >= 60 && wA >= 30) cls = 'miss';
     }
     const accLoss = ['best', 'brilliant', 'great', 'book', 'forced'].includes(cls) ? 0 : loss;
-    const acc = accLoss <= 0 ? 100 : Math.min(100, Math.max(0, 103.1668100711649 * Math.exp(-0.04354415386753951 * accLoss) - 3.166924740191411 + 1));
+    // précision du coup : formule de Lichess, plus sévère (constante recalée sur la précision Chess.com de 24 parties)
+    const acc = accLoss <= 0 ? 100 : Math.min(100, Math.max(0, 103.1668100711649 * Math.exp(-ACC_K * accLoss) - 3.166924740191411 + 1));
     const phase = i >= endStart ? 'endgame' : i > midStart ? 'middlegame' : 'opening';
     list.push({ ply: i, move: m, cls, loss, accLoss, acc, wB, wA, evBefore: bestEv, evAfter: A.ev, best, sac, phase, idx, punish });
   }
 
-  // précision (méthode Lichess : moyenne pondérée par la volatilité + moyenne harmonique)
+  // précision : moyenne pondérée par la volatilité et moyenne harmonique, comme Lichess, mais dosées
+  // pour coller à Chess.com (24 parties du user : écart moyen 9,7 → 5,8 points, 7 en validation croisée)
   const ws = positions.map(p => winPct(p.ev));
   const n = list.length;
   const win = Math.min(8, Math.max(2, Math.floor(n / 10)));
@@ -353,8 +358,8 @@ export function buildReview(parsed, positions) {
     mine.forEach(o => { counts[col][o.x.cls] = (counts[col][o.x.cls] || 0) + 1; });
     if (!mine.length) { accuracy[col] = null; elo[col] = null; phases[col] = {}; continue; }
     const wm = mine.reduce((s, o) => s + o.x.acc * o.w, 0) / mine.reduce((s, o) => s + o.w, 0);
-    const hm = mine.length / mine.reduce((s, o) => s + 1 / Math.max(1, o.x.acc), 0);
-    accuracy[col] = (wm + hm) / 2;
+    const hm = mine.length / mine.reduce((s, o) => s + 1 / Math.max(ACC_FLOOR, o.x.acc), 0);
+    accuracy[col] = ACC_MIX * wm + (1 - ACC_MIX) * hm;
     const real = mine.filter(o => o.x.cls !== 'book' && o.x.cls !== 'forced');
     elo[col] = real.length >= 5 ? eloFromAccuracy(accuracy[col]) : null;
     phases[col] = {};
@@ -362,7 +367,8 @@ export function buildReview(parsed, positions) {
       const inPh = mine.filter(o => o.x.phase === ph);
       if (!inPh.length) continue;
       const a = inPh.reduce((s, o) => s + o.x.acc, 0) / inPh.length;
-      phases[col][ph] = a >= 95 ? 'best' : a >= 85 ? 'excellent' : a >= 70 ? 'good' : a >= 55 ? 'inaccuracy' : a >= 40 ? 'mistake' : 'blunder';
+      // seuils équivalents aux anciens (95/85/70/55/40) avec la nouvelle précision par coup
+      phases[col][ph] = a >= 91 ? 'best' : a >= 75 ? 'excellent' : a >= 54 ? 'good' : a >= 35 ? 'inaccuracy' : a >= 20 ? 'mistake' : 'blunder';
     }
     acpl[col] = real.length ? real.reduce((s, o) => s + o.x.accLoss, 0) / real.length : 0;
   }
