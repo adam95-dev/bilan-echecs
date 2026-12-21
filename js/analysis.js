@@ -187,8 +187,12 @@ export function isSacrifice(m, prevFen) {
   const capVal = m.captured ? VAL[m.captured] : 0;
   const hb = hanging(before, m.color), ha = hanging(after, m.color);
   // une pièce offerte contre au mieux 2 pions (ex. Cxb5 cxb5) compte aussi
-  if (ha.gain < 2 || ha.gain - capVal < 1 || ha.gain < hb.gain) return null;
+  if (ha.gain < 2 || ha.gain - capVal < 1) return null;
   const target = sqName(ha.sq);
+  // La pièce jouée reste en prise : sacrifice, même si le coup sauve aussi une pièce plus grosse
+  // (ex. Fxg3 qui prend le pion qui attaquait la dame : brillant sur Chess.com).
+  // Une autre pièce laissée en prise alors que plus gros était menacé : on limite juste les dégâts.
+  if (target !== m.to && ha.gain < hb.gain) return null;
   if (prevFen && target !== m.to) {
     const pb = boardOf(prevFen), p = pb[ha.sq];
     if (p && p.c === m.color && p.t === after[ha.sq].t && see(pb, ha.sq, other(m.color)) >= 2) return null;
@@ -318,17 +322,12 @@ export function buildReview(parsed, positions) {
       sac = isSacrifice(m, i >= 2 ? fens[i - 2] : null) || pvSacrifice(m, playedPv, alt?.pv);
       if (sac) cls = 'brilliant';
     }
-    // « Très bon coup » (comme sur Chess.com) : le seul bon coup de la position, tous les autres
-    // l'abîment nettement (le 2e meilleur coup perd ≥ 10 % de chances de gain). Ça compte aussi pour
-    // la prise qui punit une erreur adverse et pour le seul coup qui tient en défense.
-    // N'en sont pas : les simples échanges (reprendre ce qu'on vient de perdre, prendre la pièce que
-    // l'adversaire propose à l'échange sans erreur de sa part), et les coups alors qu'on gagne de toute façon.
+    // « Très bon coup » (comme sur Chess.com) : le seul bon coup de la position. Tous les autres
+    // seraient une gaffe : le 2e meilleur coup perd ≥ 20 % de chances de gain. Réglé sur de vrais
+    // bilans Chess.com : les reprises forcées et les mats comptent aussi, pas les coups quand on
+    // gagne de toute façon.
     const punish = !!prev && prev.loss >= 10;
-    if (cls === 'best' && P.lines.length > 1 && wA >= 30 && !crushingAnyway && !(hadMate && wAlt >= 60)) {
-      const trade = m.captured && prev && (
-        (prev.move.captured && VAL[m.captured] <= VAL[prev.move.captured]) || (!punish && prev.move.to === m.to));
-      if (gap >= 10 && !trade) cls = 'great';
-    }
+    if (cls === 'best' && P.lines.length > 1 && wA >= 30 && !crushingAnyway && gap >= 20) cls = 'great';
     if (cls === 'mistake' || cls === 'blunder') {
       const oppErred = prev && prev.loss >= 10;
       if ((oppErred || hadMate) && wB >= 60 && wA >= 30) cls = 'miss';
@@ -370,8 +369,9 @@ export function buildReview(parsed, positions) {
   return { moves: list, accuracy, counts, elo, phases, midStart, endStart, avgLoss: acpl };
 }
 
-// Elo estimé à partir de la précision (barème volontairement grossier)
-const ELO_TABLE = [[0, 100], [40, 250], [50, 450], [60, 750], [70, 1050], [75, 1250], [80, 1500], [85, 1800], [90, 2150], [94, 2500], [97, 2800], [100, 3100]];
+// Elo estimé (« classement de la partie ») à partir de la précision. Barème approximatif, recalé
+// sur de vrais bilans Chess.com (79,6 % → 1300, 87,1 % → 1550) ; à affiner avec plus de parties.
+const ELO_TABLE = [[0, 100], [40, 250], [50, 400], [60, 650], [70, 950], [75, 1120], [80, 1310], [85, 1480], [90, 1700], [94, 2000], [97, 2400], [100, 2900]];
 export function eloFromAccuracy(a) {
   if (a == null) return null;
   for (let k = 1; k < ELO_TABLE.length; k++) {
