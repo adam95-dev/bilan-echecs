@@ -23,6 +23,20 @@ export function nameAt(fen) {
   const n = node(fen);
   return n && n[0] >= 0 ? DB.names[n[0]] : null;
 }
+// Nom (en anglais) le plus court pour un code ECO (« C50 » → « Italian Game ») : sert aux parties pas encore analysées.
+let ECO = null;
+export function nameForEco(code) {
+  if (!DB || !code) return null;
+  if (!ECO) {
+    ECO = {};
+    for (const n of Object.values(DB.pos)) {
+      if (n[0] < 0 || !n[1]) continue;
+      const name = DB.names[n[0]], cur = ECO[n[1]];
+      if (!cur || name.length < cur.length) ECO[n[1]] = name;
+    }
+  }
+  return ECO[code] || null;
+}
 export function ecoAt(fen) {
   const n = node(fen);
   return n && n[1] ? n[1] : null;

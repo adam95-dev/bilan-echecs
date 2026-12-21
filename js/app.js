@@ -4,12 +4,16 @@ import { $, esc, sanFr, evalText, evalShort, winPct, monthLabel, dateLabel, toas
 import { CLS, SUMMARY_ORDER, NOTABLE, BAD, clsIcon, COACH_SVG } from './icons.js';
 import { Engine } from './engine.js';
 import { loadOpenings, nameAt, trOpening, bookMoves, mainLineFrom, isBook } from './openings.js';
-import { parsePgn, analysePositions, buildReview, pvToSan, playUci, quickClass, terminal, lineEv, sameMove, eloFromAccuracy, CLASSIF_VERSION } from './analysis.js';
+import { parsePgn, analysePositions, buildReview, playUci, quickClass, terminal, lineEv, sameMove, eloFromAccuracy, CLASSIF_VERSION } from './analysis.js';
 import { explainMove, summaryText, lineText, claudePrompt, moveNo } from './explain.js';
-import { getProfile, getArchives, getMonthGames, getAllGames, gameFromPgn } from './chesscom.js';
+import { getProfile, getArchives, getMonthGames, getAllGames, getRatings, gameFromPgn } from './chesscom.js';
 import { Board } from './board.js';
 import { EvalGraph } from './graph.js';
-import { store, saveAnalysis, loadAnalysis, analysedIndex, clearAnalyses, summaries, saveSummary, clearSummaries } from './store.js';
+import { store } from './store.js';
+import { initDb, mem, saveAnalysisDb, loadAnalysisDb, saveSum, savePlayer, clearAll } from './db.js';
+import { summaryOf, accOfSum, brillOfSum, sumOk, SUM_VERSION } from './summary.js';
+import { renderPlayersView, myAccounts } from './players.js';
+import { renderStatsView } from './stats.js';
 import { play, setSound } from './sound.js';
 
 {
@@ -18,17 +22,19 @@ const LEVELS = {
   normale: { depth: 14, movetime: 1500, label: 'Normale' },
   approfondie: { depth: 18, movetime: 4000, label: 'Approfondie' },
 };
-const DEFAULTS = { level: 'normale', cloud: true, theme: 'green', sound: true, arrows: true };
+const DEFAULTS = { level: 'approfondie', cloud: true, theme: 'green', sound: true, arrows: true };
 
 const S = {
-  user: store.get('user', ''),
   settings: { ...DEFAULTS, ...store.get('settings', {}) },
-  profile: null, archives: [], games: [],
+  subject: null, profiles: {}, months: [], games: [], allGames: null,
   game: null, parsed: null, positions: null, review: null, openingAt: [],
   ply: 0, mode: 'summary', analysing: false, progress: 0, abort: null, engineReady: false,
   variation: null, retry: null, liveJob: null, explained: null,
 };
+// choix du 21/12/2026 : analyse toujours approfondie (on bascule une fois les anciens réglages)
+if (!store.get('level-v2', false)) { S.settings.level = 'approfondie'; store.set('settings', S.settings); store.set('level-v2', true); }
 setSound(S.settings.sound);
+const level = () => LEVELS[S.settings.level] || LEVELS.approfondie;
 
 const engine = new Engine('engine/stockfish-19-lite-single.js');
 const board = new Board($('#board'), { onMove: onBoardMove });
@@ -44,24 +50,95 @@ const ICON = {
   star: '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M10 2l2.4 5 5.4.7-4 3.8 1 5.4L10 14.3 5.2 16.9l1-5.4-4-3.8 5.4-.7z"/></svg>',
 };
 
-// ---------------------------------------------------------------------------
-// Liste des parties
-// ---------------------------------------------------------------------------
-const PAGE = 60;
-// (si une ancienne page index.html est encore en cache, on crée les zones qui manquent)
-for (const [id, cls] of [['filters', 'filters'], ['scanBar', 'scan-bar']]) {
-  if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; d.className = cls; d.hidden = true; $('#listMsg').before(d); }
-}
-Object.assign(S, { period: 0, filter: 'all', shown: PAGE, loadToken: 0, scan: null });
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 const byDate = (a, b) => b.endTime - a.endTime;
+// une même partie peut apparaître dans deux comptes (partie entre mes deux comptes) : on la garde une fois
+function dedupe(list) {
+  const m = new Map();
+  for (const g of list) if (!m.has(g.id)) m.set(g.id, g);
+  return [...m.values()].sort(byDate);
+}
 
-$('#userInput').value = S.user;
-$('#userForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const u = $('#userInput').value.trim();
-  if (!u) { $('#userInput').focus(); return; }
-  connect(u);
+// ---------------------------------------------------------------------------
+// Onglets : Joueurs, Parties, Stats (+ Réglages)
+// ---------------------------------------------------------------------------
+const TABS = ['players', 'games', 'stats'];
+function setTab(tab) {
+  if (!TABS.includes(tab)) tab = 'games';
+  document.body.dataset.tab = tab;
+  store.set('tab', tab);
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false');
+  if (tab === 'players') showPlayersView();
+  if (tab === 'stats') showStatsView();
+  if (tab !== 'games') window.scrollTo({ top: 0 });
+}
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (b) setTab(b.dataset.tab);
 });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tabgo]');
+  if (b) setTab(b.dataset.tabgo);
+});
+
+function showPlayersView() {
+  renderPlayersView($('#playersView'), { current: S.subject?.key, onOpen: (key, tab) => openSubject(key, tab), onSearch: searchPlayer });
+}
+
+function showStatsView() {
+  renderStatsView($('#statsView'), {
+    subject: S.subject,
+    names: S.subject ? S.subject.accounts.map(nameOf) : [],
+    allGames: allGamesOf(S.subject),
+    loading: !!S.scan?.loading,
+    onLoadAll: () => fetchAllGames(S.subject).then(() => { if (document.body.dataset.tab === 'stats') showStatsView(); }).catch(e => toast(e.message)),
+    onOpenGame: id => { const g = findGame(id); if (g) { setTab('games'); openGame(g); } },
+    onOpen: key => openSubject(key, 'stats'),
+  });
+}
+const findGame = id => S.games.find(g => g.id === id) || allGamesOf(S.subject)?.find(g => g.id === id);
+
+// ---------------------------------------------------------------------------
+// Joueur affiché : « moi » (mes comptes réunis) ou un autre joueur
+// ---------------------------------------------------------------------------
+const nameOf = u => mem.players.get(u)?.name || u;
+const keyOf = s => (s ? s.key + ':' + s.accounts.join(',') : '');
+const allGamesOf = s => (s && S.allGames?.key === keyOf(s) ? S.allGames.games : null);
+function subjectFor(key) {
+  if (key === 'me') {
+    const acc = myAccounts().map(p => p.u);
+    return acc.length ? { key, accounts: acc } : null;
+  }
+  return key && mem.players.has(key) ? { key, accounts: [key] } : null;
+}
+
+async function openSubject(key, tab = 'games') {
+  const subj = subjectFor(key);
+  if (!subj) { setTab('players'); return; }
+  const same = keyOf(S.subject) === keyOf(subj) && S.months.length;
+  if (!same) S.subject = subj;
+  store.set('subject', key);
+  setTab(tab);
+  if (!same) await connect();
+}
+
+// Recherche depuis l'onglet Joueurs : on vérifie le pseudo avant de l'ajouter à l'historique.
+async function searchPlayer(name, mine) {
+  const typed = name.trim();
+  const u = typed.toLowerCase();
+  if (!u) return false;
+  let profile;
+  try { profile = await getProfile(u); } catch (e) { toast(e.message, 4000); return false; }
+  const cur = mem.players.get(u);
+  const cased = profile.url?.split('/').pop();
+  await savePlayer({
+    u, name: cased && cased.toLowerCase() === u ? cased : cur?.name || typed, avatar: profile.avatar || null,
+    lastSeen: Date.now(), fav: cur?.fav || false, mine: !!(mine || cur?.mine),
+  });
+  await openSubject(mine || cur?.mine ? 'me' : u);
+  return true;
+}
+
 $('#monthSel').addEventListener('change', () => {
   const v = $('#monthSel').value;
   S.period = v === 'all' ? 'all' : +v;
@@ -69,97 +146,168 @@ $('#monthSel').addEventListener('change', () => {
   loadPeriod();
 });
 
-async function connect(user) {
-  S.user = user;
-  store.set('user', user);
+const PAGE = 60;
+Object.assign(S, { period: 0, filter: 'all', account: null, shown: PAGE, loadToken: 0, scan: null, resumeScan: null });
+
+async function connect() {
+  const subj = S.subject;
+  const token = ++S.loadToken;
   stopScan();
-  S.loadToken++;
-  S.games = [];
-  setListMsg('Connexion à Chess.com…');
+  S.resumeScan = null;
+  Object.assign(S, { games: [], allGames: null, months: [], profiles: {}, account: null, filter: 'all', shown: PAGE });
   $('#gameList').innerHTML = '';
-  renderFilters(); renderScanBar();
+  $('#monthSel').innerHTML = '';
+  renderSubjectHead(); renderFilters(); renderScanBar();
+  setListMsg('Connexion à Chess.com…');
   try {
-    const [profile, archives] = await Promise.all([getProfile(user).catch(() => null), getArchives(user)]);
-    S.profile = profile;
-    S.archives = archives;
-    renderProfile();
-    if (!archives.length) { setListMsg('Aucune partie trouvée pour ce compte.'); $('#monthSel').innerHTML = ''; return; }
+    const res = await Promise.all(subj.accounts.map(async u => {
+      const [profile, archives] = await Promise.all([getProfile(u).catch(() => null), getArchives(u)]);
+      return { u, profile, archives };
+    }));
+    if (token !== S.loadToken) return;
+    const months = new Map();
+    for (const r of res) {
+      S.profiles[r.u] = r.profile;
+      const cased = r.profile?.url?.split('/').pop();
+      await savePlayer({ u: r.u, lastSeen: Date.now(), ...(r.profile ? { avatar: r.profile.avatar || null } : {}), ...(cased && cased.toLowerCase() === r.u ? { name: cased } : {}) });
+      for (const a of r.archives) {
+        const k = a.y * 100 + a.m;
+        if (!months.has(k)) months.set(k, { y: a.y, m: a.m, parts: [] });
+        months.get(k).parts.push({ u: r.u, a });
+      }
+    }
+    S.months = [...months.entries()].sort((x, y) => y[0] - x[0]).map(x => x[1]);
+    renderSubjectHead();
+    updateRatings(subj);
+    if (!S.months.length) { setListMsg('Aucune partie trouvée pour ce compte.'); renderScanBar(); return; }
     $('#monthSel').innerHTML = '<option value="all">Toutes les parties</option>' +
-      archives.map((a, i) => `<option value="${i}">${esc(monthLabel(a.y, a.m))}</option>`).join('');
+      S.months.map((mo, i) => `<option value="${i}">${esc(monthLabel(mo.y, mo.m))}</option>`).join('');
     S.period = store.get('period', 'month') === 'all' ? 'all' : 0;
     $('#monthSel').value = String(S.period);
     await loadPeriod();
+    if (token === S.loadToken) maybeAutoScan();
   } catch (e) {
-    S.profile = null; renderProfile();
-    setListMsg(e.message);
+    if (token === S.loadToken) { setListMsg(e.message); renderScanBar(); }
   }
 }
 
-// Charge le mois choisi, ou toutes les parties (mois par mois, la liste se remplit au fur et à mesure).
+async function updateRatings(subj) {
+  for (const u of subj.accounts) {
+    try { await savePlayer({ u, ratings: await getRatings(u) }); } catch { /* pas grave */ }
+  }
+  if (S.subject === subj) renderSubjectHead();
+  if (document.body.dataset.tab === 'players') showPlayersView();
+}
+
+// Toutes les parties du joueur affiché (tous ses comptes), mois par mois. Gardées en mémoire ensuite.
+async function fetchAllGames(subj, { onProgress, isCancelled } = {}) {
+  const have = allGamesOf(subj);
+  if (have) return have;
+  const total = S.months.reduce((n, mo) => n + mo.parts.length, 0);
+  let done = 0;
+  const acc = [];
+  for (const u of subj.accounts) {
+    const archives = S.months.flatMap(mo => mo.parts.filter(p => p.u === u).map(p => p.a));
+    await getAllGames(archives, u, {
+      isCancelled: () => isCancelled?.() || S.subject !== subj,
+      onMonth: g => { acc.push(...g); done++; onProgress?.(acc, done, total); },
+    });
+    if (isCancelled?.() || S.subject !== subj) throw new DOMException('Chargement annulé', 'AbortError');
+  }
+  const games = dedupe(acc);
+  S.allGames = { key: keyOf(subj), games };
+  for (const u of subj.accounts) savePlayer({ u, total: games.filter(g => g.account === u).length }).catch(() => {});
+  return games;
+}
+
+// Charge le mois choisi, ou toutes les parties (la liste se remplit au fur et à mesure).
 async function loadPeriod() {
   const token = ++S.loadToken;
-  stopScan();
   S.games = [];
   S.shown = PAGE;
   $('#gameList').innerHTML = '';
   renderFilters(); renderScanBar();
   try {
     if (S.period === 'all') {
-      const n = S.archives.length;
-      setListMsg(`Chargement de toutes tes parties… (0 / ${n} mois)`);
+      setListMsg('Chargement de toutes les parties…');
       let last = 0;
-      const games = await getAllGames(S.archives, S.user, {
+      const games = await fetchAllGames(S.subject, {
         isCancelled: () => token !== S.loadToken,
-        onMonth: (g, done) => {
-          if (token !== S.loadToken) return;
-          S.games.push(...g);
-          setListMsg(`Chargement de toutes tes parties… (${done} / ${n} mois)`);
-          if (Date.now() - last > 400) { last = Date.now(); S.games.sort(byDate); renderGameList({ loading: true, keepScroll: true }); }
+        onProgress: (partial, done, total) => {
+          setListMsg(`Chargement de toutes les parties… (${done} / ${total} mois)`);
+          if (Date.now() - last > 400) { last = Date.now(); S.games = dedupe(partial); renderGameList({ loading: true, keepScroll: true }); }
         },
       });
       if (token !== S.loadToken) return;
       S.games = games;
     } else {
-      const a = S.archives[S.period];
-      if (!a) return;
+      const mo = S.months[S.period];
+      if (!mo) return;
       setListMsg('Chargement des parties…');
-      const games = await getMonthGames(a, S.user);
+      const lists = await Promise.all(mo.parts.map(p => getMonthGames(p.a, p.u)));
       if (token !== S.loadToken) return;
-      S.games = games;
+      S.games = dedupe(lists.flat());
     }
     renderGameList({ keepScroll: true });
-    refreshSummaries();
+    refreshSummaries(S.games);
   } catch (e) {
-    if (token === S.loadToken) setListMsg(e.message);
+    if (token === S.loadToken && e.name !== 'AbortError') setListMsg(e.message);
   }
 }
 
 function setListMsg(msg) { $('#listMsg').textContent = msg; $('#listMsg').hidden = !msg; }
 
-function renderProfile() {
-  const p = S.profile;
-  if (!p) { $('#profile').innerHTML = ''; return; }
-  const ava = p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="ava">` : `<span class="ava ini">${esc((p.username || S.user)[0].toUpperCase())}</span>`;
-  $('#profile').innerHTML = `${ava}<div><strong>${esc(p.username || S.user)}</strong><span>Compte Chess.com connecté</span></div>`;
+function avatarHtml(u, cls = 'ava') {
+  const p = mem.players.get(u);
+  const name = p?.name || u || '?';
+  return p?.avatar ? `<img src="${esc(p.avatar)}" alt="" class="${cls}">` : `<span class="${cls} ini">${esc(name[0].toUpperCase())}</span>`;
+}
+const RT = [['rapid', 'Rapide'], ['blitz', 'Blitz'], ['bullet', 'Bullet']];
+const ratingsText = u => RT.filter(([k]) => mem.players.get(u)?.ratings?.[k]).map(([k, l]) => `${l} ${mem.players.get(u).ratings[k]}`).join(' · ');
+
+function renderSubjectHead() {
+  const s = S.subject;
+  if (!s) { $('#profile').innerHTML = ''; $('#listTitle').textContent = 'Parties'; return; }
+  const several = s.accounts.length > 1;
+  const title = s.key === 'me' && several ? 'Moi' : nameOf(s.accounts[0]);
+  const sub = several ? s.accounts.map(nameOf).join(' + ') : ratingsText(s.accounts[0]) || (s.key === 'me' ? 'Mon compte Chess.com' : 'Joueur Chess.com');
+  $('#profile').innerHTML = `<span class="avas">${s.accounts.map(u => avatarHtml(u)).join('')}</span>
+    <div class="pf-txt"><strong>${esc(title)}</strong><span>${esc(sub)}</span></div>
+    <button class="btn dark small" type="button" data-tabgo="players">Changer</button>`;
+  $('#listTitle').textContent = s.key === 'me' ? 'Mes parties' : 'Ses parties';
 }
 
 // ---- Filtres ----
 const resultOf = g => (g.result === '1/2-1/2' ? 'N' : ((g.result === '1-0') === (g.userColor !== 'b')) ? 'V' : 'D');
-const brillOf = id => summaries()[id]?.b || 0;
-const FILTERS = [['all', 'Toutes'], ['brilliant', 'Brillants'], ['V', 'Victoires'], ['D', 'Défaites'], ['N', 'Nulles']];
-const matches = (g, f) => f === 'all' || (f === 'brilliant' ? brillOf(g.id) > 0 : resultOf(g) === f);
+const sumOf = g => mem.sums.get(g.id);
+const brillOf = g => brillOfSum(sumOf(g), g.userColor);
+const blundersOf = g => { const s = sumOf(g); return s?.counts && g.userColor ? s.counts[g.userColor]?.blunder || 0 : 0; };
+const FILTERS = [['all', 'Toutes'], ['brilliant', 'Brillants'], ['blunder', 'Gaffes'], ['V', 'Victoires'], ['D', 'Défaites'], ['N', 'Nulles']];
+const matches = (g, f) => f === 'all' || (f === 'brilliant' ? brillOf(g) > 0 : f === 'blunder' ? blundersOf(g) > 0 : resultOf(g) === f);
+const inAccount = g => !S.account || g.account === S.account;
+const openingFamily = op => trOpening((op || '').split(':')[0]);
 
 function renderFilters() {
   const el = $('#filters');
   if (!S.games.length) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = FILTERS.map(([k, label]) => {
-    const n = k === 'all' ? S.games.length : S.games.filter(g => matches(g, k)).length;
+  const games = S.games.filter(inAccount);
+  let h = '';
+  if (S.subject?.accounts.length > 1) {
+    h += `<div class="facc">${[[null, 'Tous les comptes'], ...S.subject.accounts.map(u => [u, nameOf(u)])].map(([u, label]) =>
+      `<button type="button" class="fchip acc${S.account === u ? ' on' : ''}" data-acc="${esc(u || '')}" aria-pressed="${S.account === u}">${esc(label)}</button>`).join('')}</div>`;
+  }
+  h += FILTERS.map(([k, label]) => {
+    const n = k === 'all' ? games.length : games.filter(g => matches(g, k)).length;
+    if (k === 'N' && !n) return '';
     const on = S.filter === k;
     return `<button type="button" class="fchip${on ? ' on' : ''}${k === 'brilliant' ? ' br' : ''}" data-f="${k}" aria-pressed="${on}">${k === 'brilliant' ? clsIcon('brilliant', 16) : ''}${label}<span class="n">${n}</span></button>`;
   }).join('');
+  el.innerHTML = h;
 }
 $('#filters').addEventListener('click', e => {
+  const a = e.target.closest('[data-acc]');
+  if (a) { S.account = a.dataset.acc || null; S.shown = PAGE; renderGameList(); $('#gameList').scrollTop = 0; return; }
   const b = e.target.closest('[data-f]');
   if (!b) return;
   S.filter = b.dataset.f;
@@ -168,30 +316,36 @@ $('#filters').addEventListener('click', e => {
   $('#gameList').scrollTop = 0;
 });
 
-function gameItem(g, done) {
+function gameItem(g) {
   const me = g.userColor;
   const opp = me === 'b' ? g.white : g.black;
   const res = resultOf(g);
-  const nb = brillOf(g.id);
+  const s = sumOf(g);
+  const full = sumOk(s) && s.counts;
+  const nb = brillOf(g);
+  const acc = full && me ? accOfSum(s, me) : null;
   const br = nb ? `<span class="g-br" title="${nb} coup${nb > 1 ? 's' : ''} brillant${nb > 1 ? 's' : ''}">${clsIcon('brilliant', 20)}${nb > 1 ? `<b>×${nb}</b>` : ''}</span>` : '';
-  const tag = done.has(g.id) && !nb ? '<span class="g-tag">✓ analysée</span>' : '';
+  const waiting = !full && S.scan && !S.scan.loading;
+  const right = acc != null ? `<span class="g-acc" title="Précision">${acc.toFixed(1)}</span>` : waiting ? '<span class="g-wait" title="En attente d’analyse">⏳</span>' : '';
   const cur = S.game?.id === g.id ? ' cur' : '';
-  return `<li><button class="game${cur}" data-id="${esc(g.id)}">
+  const several = S.subject?.accounts.length > 1 && !S.account;
+  const meta = [g.timeClass, dateLabel(g.endTime), full && s.op ? openingFamily(s.op) : (waiting ? 'en attente d’analyse' : g.termination), several ? nameOf(g.account) : ''];
+  return `<li><button class="game${cur}${waiting ? ' pending' : ''}" data-id="${esc(g.id)}">
       <span class="res ${res}" title="${res === 'V' ? 'Victoire' : res === 'D' ? 'Défaite' : 'Nulle'}">${res}</span>
       <span class="g-main"><span class="g-opp"><i class="dot ${me || 'w'}"></i>${esc(opp.name)} <em>(${esc(opp.rating ?? '?')})</em></span>
-      <span class="g-meta">${esc([g.timeClass, dateLabel(g.endTime), g.termination].filter(Boolean).join(' · '))}</span></span>${br}${tag}</button></li>`;
+      <span class="g-meta">${esc(meta.filter(Boolean).join(' · '))}</span></span>${br}${right}</button></li>`;
 }
 
+let listTimer = 0;
 function renderGameList({ loading = false, keepScroll = false } = {}) {
   renderFilters();
   renderScanBar();
   const ul = $('#gameList');
   const top = ul.scrollTop;
-  const done = analysedIndex();
-  const list = S.games.filter(g => matches(g, S.filter));
+  const list = S.games.filter(g => inAccount(g) && matches(g, S.filter));
   if (!loading) {
     if (!S.games.length) setListMsg(S.period === 'all' ? 'Aucune partie trouvée.' : 'Aucune partie ce mois-ci.');
-    else if (!list.length && S.filter !== 'brilliant') setListMsg('Aucune partie pour ce filtre.');
+    else if (!list.length) setListMsg(S.filter === 'brilliant' || S.filter === 'blunder' ? 'Aucune pour l’instant parmi les parties analysées.' : 'Aucune partie pour ce filtre.');
     else setListMsg('');
   }
   let h = '', lastMonth = '';
@@ -201,11 +355,16 @@ function renderGameList({ loading = false, keepScroll = false } = {}) {
       const label = monthLabel(d.getFullYear(), d.getMonth() + 1);
       if (label !== lastMonth) { h += `<li class="mhead">${esc(label)}</li>`; lastMonth = label; }
     }
-    h += gameItem(g, done);
+    h += gameItem(g);
   }
   if (list.length > S.shown) h += `<li><button type="button" class="btn dark more" data-more>Afficher plus (${plural(list.length - S.shown, 'autre', 'autres')})</button></li>`;
   ul.innerHTML = h;
   if (keepScroll) ul.scrollTop = top;
+}
+// pendant une analyse en série : pas plus d'un rafraîchissement de la liste par seconde
+function renderGameListSoon() {
+  if (listTimer) return;
+  listTimer = setTimeout(() => { listTimer = 0; renderGameList({ keepScroll: true }); }, 1000);
 }
 $('#gameList').addEventListener('click', e => {
   if (e.target.closest('[data-more]')) { S.shown += 100; renderGameList({ keepScroll: true }); return; }
@@ -215,32 +374,70 @@ $('#gameList').addEventListener('click', e => {
   if (g) openGame(g);
 });
 
-// ---- Coups brillants : résumé par partie, recherche en série ----
-function recordSummary(game, review) {
-  if (!game || !game.url) return; // exemple ou PGN collé
-  const me = game.userColor;
-  const cnt = k => (me ? review.counts[me]?.[k] : (review.counts.w[k] || 0) + (review.counts.b[k] || 0)) || 0;
-  saveSummary(game.id, { b: cnt('brilliant'), g: cnt('great'), v: CLASSIF_VERSION });
-}
-const cachedPositions = (g, parsed) => {
-  const c = loadAnalysis(g.id);
+// ---------------------------------------------------------------------------
+// Analyse et sauvegarde d'une partie, analyse de toutes les parties
+// ---------------------------------------------------------------------------
+async function cachedPositions(g, parsed) {
+  if (!mem.analysed.has(g.id)) return null;
+  const c = await loadAnalysisDb(g.id).catch(() => null);
   return c?.p?.length === parsed.moves.length + 1 && c.p.every(Boolean) ? c.p : null;
-};
+}
 
-// Met à jour les résumés des parties déjà analysées (après un changement des règles de classement).
+async function recordSummary(game, parsed, positions, review) {
+  if (!game?.url) return; // exemple ou PGN collé : pas dans les statistiques
+  try { await saveSum(summaryOf(game, parsed, positions, review)); } catch { /* stockage indisponible */ }
+}
+
+// Analyse une partie (ou reprend l'analyse enregistrée) et met à jour son résumé. Renvoie true si Stockfish a tourné.
+async function analyseAndSave(g, signal) {
+  let parsed = null;
+  try { parsed = parsePgn(g.pgn); } catch { /* PGN illisible */ }
+  if (!parsed?.moves.length) { await saveSum({ id: g.id, v: CLASSIF_VERSION, sv: SUM_VERSION, t: Date.now(), empty: true }); return false; }
+  let pos = await cachedPositions(g, parsed);
+  const fresh = !pos;
+  if (fresh) {
+    const t0 = performance.now();
+    pos = await analysePositions(parsed, engine, { depth: level().depth, movetime: level().movetime, useCloud: S.settings.cloud, signal });
+    notePace(performance.now() - t0, pos.length);
+    await saveAnalysisDb(g.id, S.settings.level, pos);
+  }
+  await recordSummary(g, parsed, pos, buildReview(parsed, pos));
+  return fresh;
+}
+
+// Vitesse mesurée sur cet appareil (ms par position, par niveau) : sert à estimer le temps restant.
+const pace = store.get('pace', {});
+function notePace(ms, n) {
+  if (n < 5) return;
+  const cur = pace[S.settings.level];
+  const v = ms / n;
+  pace[S.settings.level] = cur ? cur * 0.7 + v * 0.3 : v;
+  store.set('pace', pace);
+}
+const AVG_POS = 75; // positions par partie, en moyenne
+function etaText(nGames) {
+  const ms = pace[S.settings.level];
+  if (!ms) return null;
+  const min = Math.round(nGames * AVG_POS * ms / 60000);
+  if (min < 1) return 'moins d’une minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return h >= 10 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+}
+
+// Met à jour les résumés des parties déjà analysées (nouveau format, règles de classement changées) : sans Stockfish.
 let refreshing = false;
-async function refreshSummaries() {
+async function refreshSummaries(games) {
   if (refreshing) return;
   refreshing = true;
   try {
     await loadOpenings();
-    const sums = summaries(), done = analysedIndex();
     let changed = false;
-    for (const g of S.games.filter(x => done.has(x.id) && sums[x.id]?.v !== CLASSIF_VERSION)) {
+    for (const g of games.filter(x => mem.analysed.has(x.id) && !sumOk(mem.sums.get(x.id)))) {
       try {
         const parsed = parsePgn(g.pgn);
-        const pos = cachedPositions(g, parsed);
-        if (pos) { recordSummary(g, buildReview(parsed, pos)); changed = true; }
+        const pos = await cachedPositions(g, parsed);
+        if (pos) { await recordSummary(g, parsed, pos, buildReview(parsed, pos)); changed = true; }
       } catch { /* partie illisible */ }
       await new Promise(r => setTimeout(r, 0));
     }
@@ -248,63 +445,92 @@ async function refreshSummaries() {
   } finally { refreshing = false; }
 }
 
-const scanTodo = () => S.games.filter(g => summaries()[g.id]?.v !== CLASSIF_VERSION);
-const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-
 function renderScanBar() {
   const bar = $('#scanBar');
-  if (!S.games.length || (S.filter !== 'brilliant' && !S.scan)) { bar.hidden = true; return; }
+  const subj = S.subject;
+  if (!subj || !S.months.length) { bar.hidden = true; return; }
   bar.hidden = false;
-  if (S.scan) {
-    const { done, total } = S.scan;
-    bar.innerHTML = `<div class="scan-txt">${clsIcon('brilliant', 18)}<span>Recherche des coups brillants… ${done} / ${total}</span></div>
-      <div class="progress"><div class="bar" style="width:${Math.round(done / Math.max(1, total) * 100)}%"></div></div>
-      <button class="btn dark small" type="button" data-scan="stop">Arrêter</button>`;
+  const who = subj.key === 'me' ? 'tes' : 'ses';
+  const sc = S.scan;
+  if (sc) {
+    if (sc.loading) {
+      bar.innerHTML = `<div class="scan-head"><b>${sc.auto ? 'Nouvelles parties' : `Analyse de toutes ${who} parties`}</b></div>
+        <p class="muted small">Chargement de la liste des parties… ${esc(sc.loadTxt || '')}</p>
+        <div class="scan-foot"><span></span><button class="btn dark small" type="button" data-scan="stop">Annuler</button></div>`;
+      return;
+    }
+    const pct = Math.round(sc.done / Math.max(1, sc.total) * 100);
+    const eta = etaText(sc.total - sc.done);
+    bar.innerHTML = `<div class="scan-head"><b>${sc.auto ? 'Analyse des nouvelles parties' : `Analyse de toutes ${who} parties`}</b><span>${sc.base + sc.done} / ${sc.base + sc.total}</span></div>
+      <div class="progress"><div class="bar" style="width:${pct}%"></div></div>
+      <div class="scan-foot"><span class="muted small">${eta ? `≈ ${esc(eta)} restantes` : 'Calcul du temps restant…'} · reprend où elle s’est arrêtée</span>
+      <button class="btn dark small" type="button" data-scan="stop">Pause</button></div>`;
     return;
   }
-  const todo = scanTodo().length;
-  const found = S.games.filter(g => brillOf(g.id) > 0).length;
-  bar.innerHTML = `<p>${found ? `${plural(found, 'partie', 'parties')} avec au moins un de tes coups brillants.` : 'Aucun de tes coups brillants trouvé pour l’instant.'}
-    ${todo ? `L’appli le sait seulement après avoir analysé la partie : ${plural(todo, 'partie n’est', 'parties ne sont')} pas encore analysée${todo > 1 ? 's' : ''}.` : 'Toutes les parties de la liste sont analysées.'}</p>
-    ${todo ? `<button class="btn green small" type="button" data-scan="start">${clsIcon('brilliant', 16)} Chercher dans ${plural(todo, 'partie', 'parties')}</button>
-    <p class="muted small">Environ 10 à 30 secondes par partie. Tu peux arrêter quand tu veux, rien n’est perdu.</p>` : ''}`;
+  const all = allGamesOf(subj);
+  const todo = (all || S.games).filter(g => !sumOk(sumOf(g))).length;
+  const fullDone = subj.accounts.every(u => mem.players.get(u)?.fullAt);
+  if (all && !todo) {
+    bar.innerHTML = `<p class="scan-ok">✓ Les ${all.length} parties sont analysées${subj.key === 'me' ? ' : les nouvelles le seront toutes seules.' : '.'}</p>`;
+    return;
+  }
+  if (!all && fullDone && subj.key === 'me' && !todo) { bar.hidden = true; return; }
+  const doneN = all ? all.length - todo : null;
+  const eta = all ? etaText(todo) : null;
+  bar.innerHTML = `<div class="scan-head"><b>Analyse de toutes ${who} parties</b>${all ? `<span>${doneN} / ${all.length}</span>` : ''}</div>
+    ${all && doneN ? `<div class="progress"><div class="bar" style="width:${Math.round(doneN / all.length * 100)}%"></div></div>` : ''}
+    <p class="muted small">${all ? `${plural(todo, 'partie reste', 'parties restent')} à analyser${eta ? ` (≈ ${esc(eta)} sur cet appareil)` : ''}.` : `${todo ? `${plural(todo, 'partie de cette liste n’est', 'parties de cette liste ne sont')} pas encore analysée${todo > 1 ? 's' : ''}. ` : ''}`}
+    Niveau ${esc(level().label.toLowerCase())}, des plus récentes aux plus anciennes. Ça tourne quand l’appli est ouverte ; pause quand tu veux.${subj.key === 'me' && !fullDone ? ' Ensuite, tes nouvelles parties seront analysées toutes seules.' : ''}</p>
+    <div class="scan-foot"><span></span><button class="btn green small" type="button" data-scan="start">${doneN ? 'Reprendre l’analyse' : 'Tout analyser'}</button></div>`;
 }
 $('#scanBar').addEventListener('click', e => {
   const b = e.target.closest('[data-scan]');
   if (!b) return;
   if (b.dataset.scan === 'start') startScan();
-  else { stopScan(); renderGameList({ keepScroll: true }); }
+  else { stopScan(); S.resumeScan = null; renderGameList({ keepScroll: true }); }
 });
 
-async function startScan() {
+// Analyse en série. auto : nouvelles parties de mes comptes (après la première analyse complète).
+async function startScan({ auto = false, games = null } = {}) {
   if (S.scan) return;
-  const todo = scanTodo();
-  if (!todo.length) return;
-  const scan = S.scan = { ctl: new AbortController(), done: 0, total: todo.length };
+  const subj = S.subject;
+  if (!subj) return;
+  const sc = S.scan = { ctl: new AbortController(), done: 0, total: 0, base: 0, auto, subj, games, loading: !games };
+  const live = () => S.scan === sc && !sc.ctl.signal.aborted;
   renderScanBar();
   try {
-    if (!S.engineReady) { await engine.init(); S.engineReady = true; }
-    await loadOpenings();
-    const lv = LEVELS[S.settings.level] || LEVELS.normale;
+    const list = games || await fetchAllGames(subj, {
+      isCancelled: () => !live(),
+      onProgress: (_, d, t) => { sc.loadTxt = `(${d} / ${t} mois)`; renderScanBar(); },
+    });
+    if (!live()) return;
+    sc.loading = false;
+    if (!games && S.period === 'all') S.games = list;
+    const todo = list.filter(g => !sumOk(sumOf(g)));
+    sc.total = todo.length;
+    sc.base = list.length - todo.length;
+    renderGameList({ keepScroll: true });
+    if (todo.length) {
+      if (!S.engineReady) { await engine.init(); S.engineReady = true; }
+      await loadOpenings();
+    }
     for (const g of todo) {
-      if (scan.ctl.signal.aborted) break;
-      let parsed = null;
-      try { parsed = parsePgn(g.pgn); } catch { /* PGN illisible */ }
-      if (parsed?.moves.length) {
-        let pos = cachedPositions(g, parsed);
-        const fresh = !pos;
-        if (fresh) pos = await analysePositions(parsed, engine, { depth: lv.depth, movetime: lv.movetime, useCloud: S.settings.cloud, signal: scan.ctl.signal });
-        const review = buildReview(parsed, pos);
-        if (fresh) saveAnalysis(g.id, S.settings.level, pos, accOf(review));
-        recordSummary(g, review);
-      } else saveSummary(g.id, { b: 0, g: 0, v: CLASSIF_VERSION });
-      scan.done++;
-      if (S.scan === scan) renderGameList({ keepScroll: true });
+      if (!live()) break;
+      await analyseAndSave(g, sc.ctl.signal);
+      sc.done++;
+      if (S.scan === sc) { renderScanBar(); renderGameListSoon(); }
+    }
+    if (live()) {
+      const now = Date.now();
+      for (const u of subj.accounts) await savePlayer(auto ? { u, checkedAt: now } : { u, fullAt: mem.players.get(u)?.fullAt || now, checkedAt: now });
+      if (sc.done) toast(auto ? `${plural(sc.done, 'nouvelle partie analysée', 'nouvelles parties analysées')}.` : `Analyse terminée : ${plural(sc.done, 'partie analysée', 'parties analysées')}.`, 4000);
     }
   } catch (e) {
-    if (e.name !== 'AbortError') toast(e.message || String(e));
+    if (e.name !== 'AbortError') toast(e.message || String(e), 5000);
   } finally {
-    if (S.scan === scan) { S.scan = null; renderGameList({ keepScroll: true }); }
+    if (S.scan === sc) S.scan = null;
+    if (S.subject === subj) renderGameList({ keepScroll: true });
+    if (document.body.dataset.tab === 'stats') showStatsView();
   }
 }
 function stopScan() {
@@ -313,7 +539,36 @@ function stopScan() {
   S.scan = null;
   return true;
 }
-const accOf = R => ({ w: R.accuracy.w && +R.accuracy.w.toFixed(1), b: R.accuracy.b && +R.accuracy.b.toFixed(1) });
+// Une partie ouverte a besoin de Stockfish : on met l'analyse en série en pause, puis on la reprend.
+function pauseScanForGame() {
+  if (!S.scan) return;
+  S.resumeScan = { auto: S.scan.auto, games: S.scan.games, subj: S.scan.subj };
+  stopScan();
+  toast('Analyse de toutes les parties en pause le temps de celle-ci.', 3000);
+}
+function resumeScanIfPaused() {
+  const r = S.resumeScan;
+  S.resumeScan = null;
+  if (r && r.subj === S.subject && !S.scan) startScan({ auto: r.auto, games: r.games });
+}
+
+// Mes comptes : une fois tout l'historique analysé (bouton), les nouvelles parties le sont toutes seules.
+async function maybeAutoScan() {
+  const subj = S.subject;
+  if (!subj || subj.key !== 'me' || S.scan || S.analysing) return;
+  const ps = subj.accounts.map(u => mem.players.get(u));
+  if (!ps.every(p => p?.fullAt)) return;
+  const since = new Date(Math.min(...ps.map(p => p.checkedAt || p.fullAt)));
+  const k = since.getFullYear() * 100 + since.getMonth() + 1;
+  try {
+    const parts = S.months.filter(mo => mo.y * 100 + mo.m >= k).flatMap(mo => mo.parts);
+    const games = dedupe((await Promise.all(parts.map(p => getMonthGames(p.a, p.u)))).flat());
+    if (S.subject !== subj || S.scan || S.analysing) return;
+    const todo = games.filter(g => !sumOk(sumOf(g)));
+    if (todo.length) startScan({ auto: true, games: todo });
+    else for (const u of subj.accounts) await savePlayer({ u, checkedAt: Date.now() });
+  } catch { /* hors ligne : on réessaiera */ }
+}
 
 // ---------------------------------------------------------------------------
 // Ouverture d'une partie et analyse
@@ -321,7 +576,6 @@ const accOf = R => ({ w: R.accuracy.w && +R.accuracy.w.toFixed(1), b: R.accuracy
 async function openGame(game) {
   stopAnalysis();
   cancelLive();
-  if (stopScan()) { toast('Recherche des coups brillants en pause : tu pourras la reprendre.'); renderScanBar(); }
   let parsed;
   try { parsed = parsePgn(game.pgn); } catch { toast('Ce PGN est illisible.'); return; }
   if (!parsed.moves.length) { toast('Cette partie ne contient aucun coup.'); return; }
@@ -333,13 +587,17 @@ async function openGame(game) {
   document.querySelectorAll('.game.cur').forEach(x => x.classList.remove('cur'));
   document.querySelector(`.game[data-id="${CSS.escape(game.id)}"]`)?.classList.add('cur');
   await loadOpenings();
+  if (S.game !== game) return;
   computeOpenings();
   updateBoard();
-  const cached = loadAnalysis(game.id);
-  if (cached?.p?.length === parsed.moves.length + 1 && cached.p.every(Boolean)) {
-    S.positions = cached.p;
+  renderPanel();
+  const cached = await cachedPositions(game, parsed);
+  if (S.game !== game) return;
+  if (cached) {
+    S.positions = cached;
     finishAnalysis(false);
   } else {
+    pauseScanForGame();
     runAnalysis();
   }
   window.scrollTo({ top: 0 });
@@ -362,7 +620,8 @@ async function runAnalysis() {
   renderPanel();
   try {
     if (!S.engineReady) { await engine.init(); S.engineReady = true; }
-    const lv = LEVELS[S.settings.level] || LEVELS.normale;
+    const lv = level();
+    const t0 = performance.now(), had = (S.positions || []).filter(Boolean).length;
     const pos = await analysePositions(S.parsed, engine, {
       depth: lv.depth, movetime: lv.movetime, useCloud: S.settings.cloud, signal: ctl.signal,
       cached: S.positions?.some(Boolean) ? S.positions : null,
@@ -373,6 +632,7 @@ async function runAnalysis() {
       },
     });
     if (S.abort !== ctl) return;
+    notePace(performance.now() - t0, pos.length - had);
     S.positions = pos;
     S.analysing = false; S.abort = null;
     finishAnalysis(true);
@@ -381,6 +641,7 @@ async function runAnalysis() {
     S.analysing = false; S.abort = null;
     if (e.name !== 'AbortError') {
       panel.innerHTML = `<div class="card err"><h3>L’analyse a échoué</h3><p>${esc(e.message || e)}</p><button class="btn green" data-act="reanalyse">Réessayer</button></div>`;
+      resumeScanIfPaused();
     }
   }
 }
@@ -389,13 +650,17 @@ function stopAnalysis() {
   S.analysing = false;
 }
 
-function finishAnalysis(save) {
-  S.review = buildReview(S.parsed, S.positions);
-  if (save) saveAnalysis(S.game.id, S.settings.level, S.positions, accOf(S.review));
-  recordSummary(S.game, S.review);
-  if (S.games.some(g => g.id === S.game.id)) renderGameList({ keepScroll: true });
+async function finishAnalysis(save) {
+  const game = S.game, parsed = S.parsed, positions = S.positions;
+  S.review = buildReview(parsed, positions);
   updateBoard();
   renderPanel();
+  if (save) {
+    try { await saveAnalysisDb(game.id, S.settings.level, positions); } catch (e) { toast('Analyse non enregistrée : ' + (e.message || e), 5000); }
+  }
+  if (save || !sumOk(mem.sums.get(game.id))) await recordSummary(game, parsed, positions, S.review);
+  if (S.games.some(g => g.id === game.id)) renderGameList({ keepScroll: true });
+  resumeScanIfPaused();
 }
 
 // ---------------------------------------------------------------------------
@@ -560,8 +825,8 @@ function renderPlayers() {
   const fen = S.parsed ? currentState().fen : new Chess().fen();
   for (const [el, color] of [[$('#pTop'), top], [$('#pBot'), top === 'w' ? 'b' : 'w']]) {
     const p = g ? (color === 'w' ? g.white : g.black) : { name: color === 'w' ? 'Blancs' : 'Noirs' };
-    const isMe = g && g.userColor === color;
-    const ava = isMe && S.profile?.avatar ? `<img class="ava" src="${esc(S.profile.avatar)}" alt="">` : `<span class="ava ini ${color}">${esc((p.name || '?')[0].toUpperCase())}</span>`;
+    const av = g && mem.players.get((p.name || '').toLowerCase())?.avatar;
+    const ava = av ? `<img class="ava" src="${esc(av)}" alt="">` : `<span class="ava ini ${color}">${esc((p.name || '?')[0].toUpperCase())}</span>`;
     const diff = materialOf(fen, color);
     const clock = clockAt(color);
     el.innerHTML = `${ava}<span class="pname">${esc(p.name)}</span>${p.rating ? `<span class="prating">(${esc(p.rating)})</span>` : ''}
@@ -647,10 +912,11 @@ function statsTable({ compact = false } = {}) {
   const cc = g.accuracies && g.accuracies.white != null && g.accuracies.black != null;
   const accVal = c => (cc ? +g.accuracies[c === 'w' ? 'white' : 'black'] : R.accuracy[c]);
   const acc = c => (accVal(c) == null ? '–' : accVal(c).toFixed(1));
-  const elo = c => (R.elo[c] == null ? '–' : cc ? eloFromAccuracy(accVal(c)) : R.elo[c]);
+  const elo = c => (R.elo[c] == null ? '–' : cc ? eloFromAccuracy(accVal(c), (c === 'w' ? g.white : g.black).rating) : R.elo[c]);
   const ava = c => {
     const p = c === 'w' ? g.white : g.black;
-    return g.userColor === c && S.profile?.avatar ? `<img class="ava" src="${esc(S.profile.avatar)}" alt="">` : `<span class="ava ini ${c}">${esc((p.name || '?')[0].toUpperCase())}</span>`;
+    const av = mem.players.get((p.name || '').toLowerCase())?.avatar;
+    return av ? `<img class="ava" src="${esc(av)}" alt="">` : `<span class="ava ini ${c}">${esc((p.name || '?')[0].toUpperCase())}</span>`;
   };
   let h = `<table class="stats">`;
   if (!compact) h += `<tr class="players"><th>Joueurs</th><td>${ava('w')}<span>${esc(g.white.name)}</span></td><td></td><td>${ava('b')}<span>${esc(g.black.name)}</span></td></tr>`;
@@ -1049,9 +1315,9 @@ $('#pgnDlg').addEventListener('submit', e => {
   try {
     const p = parsePgn(pgn);
     const g = gameFromPgn(pgn, p.headers);
-    const u = S.user.toLowerCase();
-    if (u && g.white.name.toLowerCase() === u) g.userColor = 'w';
-    if (u && g.black.name.toLowerCase() === u) g.userColor = 'b';
+    const mine = new Set([...myAccounts().map(p => p.u), ...(S.subject?.accounts || [])]);
+    if (mine.has(g.white.name.toLowerCase())) g.userColor = 'w';
+    else if (mine.has(g.black.name.toLowerCase())) g.userColor = 'b';
     $('#pgnDlg').close();
     openGame(g);
   } catch { toast('PGN invalide : vérifie le texte collé.'); }
@@ -1079,7 +1345,11 @@ $('#settingsForm').addEventListener('change', () => {
 });
 $('#settingsDlg').addEventListener('click', e => {
   if (e.target.closest('[data-close]')) $('#settingsDlg').close();
-  if (e.target.closest('#clearBtn')) { stopScan(); clearAnalyses(); clearSummaries(); renderGameList(); toast('Analyses enregistrées effacées.'); }
+  if (e.target.closest('#clearBtn')) {
+    if (!confirm('Effacer toutes les analyses enregistrées sur cet appareil ? Pense à exporter une sauvegarde avant.')) return;
+    stopScan(); S.resumeScan = null;
+    clearAll().then(() => { renderGameList(); toast('Analyses enregistrées effacées.'); }).catch(err => toast(err.message || String(err)));
+  }
 });
 
 let installEvt = null;
@@ -1111,6 +1381,11 @@ renderPanel();
 updateBoard();
 loadOpenings();
 engine.init().then(() => { S.engineReady = true; if (S.parsed && !S.analysing) updateBoard(); }).catch(e => toast(e.message));
-if (S.user) connect(S.user);
-else setListMsg('Entre ton pseudo Chess.com pour voir tes parties.');
+(async () => {
+  try { await initDb(); } catch (e) { toast('Stockage indisponible sur ce navigateur (navigation privée ?) : les analyses ne seront pas gardées.', 6000); }
+  const key = store.get('subject', null);
+  const start = subjectFor(key) ? key : subjectFor('me') ? 'me' : null;
+  if (start) openSubject(start, store.get('tab', 'games') === 'stats' ? 'stats' : start === key ? store.get('tab', 'games') : 'games');
+  else { setListMsg('Choisis un joueur dans l’onglet Joueurs.'); setTab('players'); }
+})();
 }

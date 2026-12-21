@@ -24,6 +24,17 @@ export async function getProfile(user) {
   return getJson(API + encodeURIComponent(user.toLowerCase()));
 }
 
+// Classements actuels : { rapid, blitz, bullet, daily } (dernière valeur connue)
+export async function getRatings(user) {
+  const j = await getJson(API + encodeURIComponent(user.toLowerCase()) + '/stats');
+  const out = {};
+  for (const k of ['rapid', 'blitz', 'bullet', 'daily']) {
+    const r = j['chess_' + k]?.last?.rating;
+    if (r) out[k] = r;
+  }
+  return out;
+}
+
 // Liste des mois disponibles, du plus récent au plus ancien : [{y, m, url}]
 export async function getArchives(user) {
   const j = await getJson(API + encodeURIComponent(user.toLowerCase()) + '/games/archives');
@@ -53,6 +64,11 @@ export function normalizeGame(g, user) {
     pgn: g.pgn,
     white, black, result, userColor,
     timeClass: TC[g.time_class] || g.time_class || '',
+    tcKey: g.time_class || '',
+    timeControl: g.time_control || '',
+    eco: g.eco || '',
+    ecoCode: (g.pgn?.match(/\[ECO "([A-E]\d\d)"\]/) || [])[1] || '',
+    account: u || null,
     endTime: (g.end_time || 0) * 1000,
     termination: TERM[loser.result] || loser.result || '',
     accuracies: g.accuracies || null,

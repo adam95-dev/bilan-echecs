@@ -1,9 +1,10 @@
 // Service worker : l'appli fonctionne hors ligne (sauf le chargement des parties Chess.com).
-const CACHE = 'bilan-v2';
+const CACHE = 'bilan-v3';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/analysis.js', 'js/board.js', 'js/chess.js', 'js/chesscom.js', 'js/engine.js', 'js/explain.js',
   'js/graph.js', 'js/hash.js', 'js/icons.js', 'js/openings.js', 'js/sound.js', 'js/store.js', 'js/util.js',
+  'js/db.js', 'js/summary.js', 'js/players.js', 'js/stats.js',
   'engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'data/openings.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   ...['K', 'Q', 'R', 'B', 'N', 'P'].flatMap(p => [`img/pieces/w${p}.svg`, `img/pieces/b${p}.svg`]),

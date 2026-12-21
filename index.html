@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bilan d'échecs</title>
-<meta name="description" content="Connecte ton compte Chess.com et obtiens le bilan de tes parties avec Stockfish : coups brillants, erreurs, gaffes, précision et suite gagnante.">
+<meta name="description" content="Le bilan de tes parties Chess.com avec Stockfish : coups brillants, erreurs, gaffes, précision, statistiques et préparation de match.">
 <meta name="theme-color" content="#262421">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,21 +22,25 @@
     <img src="icons/icon-192.png" alt="" width="32" height="32">
     <span>Bilan<i>d'échecs</i></span>
   </a>
-  <form id="userForm" class="user-form" autocomplete="on">
-    <label class="sr" for="userInput">Pseudo Chess.com</label>
-    <input id="userInput" name="username" placeholder="Pseudo Chess.com" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-    <button class="btn blue" type="submit">Charger mes parties</button>
-  </form>
   <button id="pgnBtn" class="btn dark hide-sm" type="button">Coller un PGN</button>
   <button id="installBtn" class="btn green small" type="button" hidden>Installer</button>
-  <button id="settingsBtn" class="icon-btn" type="button" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
 </header>
+
+<nav class="tabs" id="tabs" aria-label="Menu">
+  <button type="button" data-tab="players"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor"/><path fill="currentColor" d="M3.5 21c.6-4.6 4.1-7.2 8.5-7.2s7.9 2.6 8.5 7.2z"/></svg><span>Joueurs</span></button>
+  <button type="button" data-tab="games"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a3 3 0 0 1 1.9 5.3c1 .6 1.6 1.4 1.6 2.4h-1.9l1.4 6.3H9l1.4-6.3H8.5c0-1 .6-1.8 1.6-2.4A3 3 0 0 1 12 2.5zM6.5 18.3h11l1 3.2h-13z"/></svg><span>Parties</span></button>
+  <button type="button" data-tab="stats"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M3.5 17.5l5.5-6 4 3.5 7-8.5"/><path fill="currentColor" d="M3 20h18v1.8H3z"/></svg><span>Stats</span></button>
+  <button type="button" id="settingsBtn"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.7 7.7 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.7 7.7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.7 7.7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.7 7.7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><span>Réglages</span></button>
+</nav>
+
+<section class="view" id="playersView" aria-label="Joueurs"></section>
+<section class="view" id="statsView" aria-label="Statistiques"></section>
 
 <main class="layout">
   <aside class="side" id="side" aria-label="Parties terminées">
     <div id="profile" class="profile"></div>
     <div class="side-head">
-      <h2>Mes parties</h2>
+      <h2 id="listTitle">Mes parties</h2>
       <select id="monthSel" aria-label="Période"></select>
     </div>
     <div id="filters" class="filters" role="toolbar" aria-label="Filtrer les parties" hidden></div>
@@ -89,9 +93,9 @@
     <h3>Réglages</h3>
     <form id="settingsForm" class="settings">
       <fieldset><legend>Profondeur d'analyse</legend>
-        <label><input type="radio" name="level" value="rapide"> Rapide <small>(profondeur 11, idéal sur téléphone)</small></label>
-        <label><input type="radio" name="level" value="normale"> Normale <small>(profondeur 14)</small></label>
-        <label><input type="radio" name="level" value="approfondie"> Approfondie <small>(profondeur 18, plus lent)</small></label>
+        <label><input type="radio" name="level" value="approfondie"> Approfondie <small>(profondeur 18, la plus proche de Chess.com)</small></label>
+        <label><input type="radio" name="level" value="normale"> Normale <small>(profondeur 14, 2 à 3 fois plus rapide)</small></label>
+        <label><input type="radio" name="level" value="rapide"> Rapide <small>(profondeur 11)</small></label>
       </fieldset>
       <fieldset><legend>Échiquier</legend>
         <label><input type="radio" name="theme" value="green"> Vert</label>
@@ -104,7 +108,8 @@
         <label><input type="checkbox" name="sound"> Sons</label>
       </fieldset>
     </form>
-    <button id="clearBtn" class="btn dark small" type="button">Effacer les analyses enregistrées</button>
+    <p class="muted small">Tes analyses, tes joueurs et la sauvegarde (export / import) sont dans l’onglet Joueurs.</p>
+    <button id="clearBtn" class="btn dark small" type="button">Effacer toutes les analyses enregistrées</button>
     <details class="about">
       <summary>Installer sur mon téléphone</summary>
       <p><b>iPhone (Safari)</b> : bouton Partager → « Sur l'écran d'accueil ».<br><b>Android (Chrome)</b> : menu ⋮ → « Installer l'application » (ou bouton « Installer » en haut).</p>
