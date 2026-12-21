@@ -193,6 +193,12 @@ export function isSacrifice(m, prevFen) {
   // (ex. Fxg3 qui prend le pion qui attaquait la dame : brillant sur Chess.com).
   // Une autre pièce laissée en prise alors que plus gros était menacé : on limite juste les dégâts.
   if (target !== m.to && ha.gain < hb.gain) return null;
+  // Une pièce déjà menacée qu'on laisse en prise pour contre-attaquer n'est pas un sacrifice pour
+  // Chess.com (« Counterattacking while ignoring the threat » : coup bon ou meilleur, pas brillant)
+  if (target !== m.to) {
+    const p = before[ha.sq];
+    if (p && p.c === m.color && p.t === after[ha.sq].t && see(before, ha.sq, other(m.color)) >= 2) return null;
+  }
   if (prevFen && target !== m.to) {
     const pb = boardOf(prevFen), p = pb[ha.sq];
     if (p && p.c === m.color && p.t === after[ha.sq].t && see(pb, ha.sq, other(m.color)) >= 2) return null;
@@ -254,7 +260,7 @@ export function pvSacrifice(m, playedPv, altPv) {
 // Version des règles des coups brillants, comptés dans les résumés de la liste des parties.
 // La changer refait ces résumés, et réanalyse les parties dont les évaluations ne sont plus gardées :
 // inutile pour les autres catégories, recalculées à chaque ouverture d'une partie.
-export const CLASSIF_VERSION = 3;
+export const CLASSIF_VERSION = 4;
 
 // Précision (recalée le 21/12/2026 sur 34 parties à précision Chess.com) : sévérité par coup, poids de
 // la moyenne pondérée, plancher de la moyenne harmonique.
@@ -325,8 +331,13 @@ export function buildReview(parsed, positions) {
     const alt = P.lines.length > 1 ? (idx === 0 ? P.lines[1] : P.lines[0]) : null;
     const wAlt = alt ? winFor(lineEv(alt), c, EP_K) : null;
     const crushingAnyway = !hadMate && (wAlt != null ? wAlt >= 90 : wB >= 95);
+    // Pas de brillant quand on gagnait de toute façon (l'autre coup garde ≈ +4,7, courbe de Lichess),
+    // ni pour un sacrifice qui mate alors qu'un autre coup matait aussi : Chess.com est strict là-dessus
+    const altEv = alt ? lineEv(alt) : null;
+    const altMates = !!altEv && altEv.mate != null && (c === 'w' ? altEv.mate > 0 : altEv.mate < 0);
+    const wonAnyway = hadMate ? altMates : (altEv ? winFor(altEv, c) : winFor(bestEv, c)) >= 85;
     let sac = null;
-    if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !crushingAnyway && !m.promotion && !m.san.includes('#')) {
+    if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !wonAnyway && !m.promotion && !m.san.includes('#')) {
       const playedPv = idx >= 0 ? P.lines[idx].pv : (A.lines?.[0] ? [m.uci, ...A.lines[0].pv] : null);
       sac = isSacrifice(m, i >= 2 ? fens[i - 2] : null) || pvSacrifice(m, playedPv, alt?.pv);
       if (sac) cls = 'brilliant';
