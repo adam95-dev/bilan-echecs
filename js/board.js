@@ -37,7 +37,7 @@ export class Board {
     for (let y = 0; y < 8; y++) {
       for (let x = 0; x < 8; x++) {
         const sq = this.sqAt(x, y);
-        const light = (sq.charCodeAt(0) - 97 + +sq[1]) % 2 === 1;
+        const light = (sq.charCodeAt(0) - 97 + +sq[1]) % 2 === 0; // a1 foncée, h1 claire
         let coord = '';
         if (x === 0) coord += `<span class="co rk">${sq[1]}</span>`;
         if (y === 7) coord += `<span class="co fl">${sq[0]}</span>`;
