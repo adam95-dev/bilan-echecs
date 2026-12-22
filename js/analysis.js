@@ -243,24 +243,56 @@ export function pvSacrifice(m, playedPv, altPv) {
   // pièces données moins pièces gagnées (un échange cavalier contre fou n'est pas un sacrifice)
   const net = pieces.reduce((s, x) => s + VAL[x.t], 0) - pl.won.filter(x => x.t !== 'p').reduce((s, x) => s + VAL[x.t], 0);
   if (!pieces.length || net < 2) return null;
-  if (altPv?.length) {
-    const al = lineMaterial(m.before, altPv, c);
-    if (al && al.delta < pl.delta + 1) {
-      // l'autre coup perd autant… sauf s'il s'agit lui aussi d'un sacrifice (pièce prise là où elle vient d'aller)
-      const ca = new Chess(m.before);
-      const a1 = playUci(ca, altPv[0]);
-      const a2 = a1 && altPv[1] ? playUci(ca, altPv[1]) : null;
-      const altIsSac = a2?.captured && a2.captured !== 'p' && a2.to === a1.to;
-      if (!altIsSac) return null; // matériel perdu de toute façon
-    }
-  } else if (hanging(boardOf(m.before), c).gain >= 2) return null;
+  // plus loin dans la suite, on reprend tranquillement le matériel (ex. 13...O-O Fxc6 Dxd4+ … bxc6) :
+  // une pièce qu'on peut reprendre n'est pas sacrifiée
+  const end = settledMaterial(m.before, playedPv, c);
+  if (end != null && end >= pl.delta + 2) return null;
+  // la pièce prise était déjà en prise avant le coup, à la même case : elle était perdue de toute façon
+  const bb = boardOf(m.before), lostSq = sqIndex(pieces[0].sq);
+  if (pieces[0].sq !== m.to && bb[lostSq]?.c === c && bb[lostSq].t === pieces[0].t && see(bb, lostSq, other(c)) >= 2) return null;
+  // sans autre ligne pour comparer : une pièce déjà en prise avant le coup était perdue de toute façon
+  if (!altPv?.length && hanging(boardOf(m.before), c).gain >= 2) return null;
   return { sq: pieces[0].sq, piece: pieces[0].t, gain: -pl.delta, taken: true };
+}
+
+// Matériel du camp `c` à la fin d'une suite de Stockfish (12 demi-coups au plus), pris au dernier
+// moment calme : pas au milieu d'un échange. null si la suite est trop courte pour conclure.
+export function settledMaterial(fen, ucis, c) {
+  const ch = new Chess(fen);
+  const start = material(fen, c);
+  const steps = [];
+  for (const u of (ucis || []).slice(0, 12)) {
+    const mv = playUci(ch, u);
+    if (!mv) break;
+    steps.push({ mv, mat: material(ch.fen(), c) - start });
+  }
+  for (let k = steps.length - 1; k >= 0; k--) {
+    const next = steps[k + 1];
+    if (next ? next.mv.captured : steps[k].mv.captured && steps[k].mv.color !== c) continue;
+    return k >= 1 ? steps[k].mat : null;
+  }
+  return null;
+}
+
+// Pièce « donnée » parce qu'on n'avait pas le choix : d'après Stockfish, l'autre bon coup de la position
+// perd lui aussi ce matériel (pièce piégée ou déjà en prise). Ce n'est pas un sacrifice pour Chess.com.
+export function lostAnyway(m, sac, altPv) {
+  if (!altPv?.length) return false;
+  const end = settledMaterial(m.before, altPv, m.color);
+  if (end == null || end > -sac.gain + (sac.gain >= 3 ? 1 : 0)) return false;
+  // la pièce jouée était déjà en prise avant le coup : elle était perdue de toute façon
+  if (see(boardOf(m.before), sqIndex(m.from), other(m.color)) >= 2) return true;
+  // l'autre coup est lui-même un sacrifice (pièce prise là où elle vient d'aller) : on avait le choix
+  const ca = new Chess(m.before);
+  const a1 = playUci(ca, altPv[0]);
+  const a2 = a1 && altPv[1] ? playUci(ca, altPv[1]) : null;
+  return !(a2?.captured && a2.captured !== 'p' && a2.to === a1.to);
 }
 
 // Version des règles des coups brillants, comptés dans les résumés de la liste des parties.
 // La changer refait ces résumés, et réanalyse les parties dont les évaluations ne sont plus gardées :
 // inutile pour les autres catégories, recalculées à chaque ouverture d'une partie.
-export const CLASSIF_VERSION = 4;
+export const CLASSIF_VERSION = 5;
 
 // Précision (recalée le 21/12/2026 sur 34 parties à précision Chess.com) : sévérité par coup, poids de
 // la moyenne pondérée, plancher de la moyenne harmonique.
@@ -337,9 +369,12 @@ export function buildReview(parsed, positions) {
     const altMates = !!altEv && altEv.mate != null && (c === 'w' ? altEv.mate > 0 : altEv.mate < 0);
     const wonAnyway = hadMate ? altMates : (altEv ? winFor(altEv, c) : winFor(bestEv, c)) >= 85;
     let sac = null;
-    if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !wonAnyway && !m.promotion && !m.san.includes('#')) {
+    // Pas de brillant pour un coup joué en échec : parer l'échec en donnant une pièce, c'est forcé
+    const inCheck = new Chess(m.before).inCheck();
+    if ((cls === 'best' || cls === 'excellent') && loss < 2 && wA >= 45 && !wonAnyway && !inCheck && !m.promotion && !m.san.includes('#')) {
       const playedPv = idx >= 0 ? P.lines[idx].pv : (A.lines?.[0] ? [m.uci, ...A.lines[0].pv] : null);
       sac = isSacrifice(m, i >= 2 ? fens[i - 2] : null) || pvSacrifice(m, playedPv, alt?.pv);
+      if (sac && lostAnyway(m, sac, alt?.pv)) sac = null;
       if (sac) cls = 'brilliant';
     }
     // « Très bon coup » (comme sur Chess.com) : le seul bon coup de la position. Tous les autres
